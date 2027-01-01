@@ -153,6 +153,74 @@ export function trace(world,start,direction,{height,range,radius=.25}) {
   return {start,direction,points,kind:'Open at range',contact:null};
 }
 
+// All launch strategies must pass the same barrier, trajectory and crest tests.
+function attempt(world,start,heading,settings) {
+  const low=start.clone().setY(start.y+.55);
+  const barrier=world.segment(low,low.clone().addScaledVector(heading,settings.range*.8),wall);
+  if(!barrier || Math.abs(barrier.face.normal.y)>.75)return null;
+  const run=trace(world,start,heading,settings);
+  if(run.kind==='Blocked' || !clearsCrest(world,run,barrier,settings))return null;
+  return run;
+}
+
+// Identify local highs relative to the adjacent walkable triangles. Group by
+// position because the same vertex can have different indices at mesh seams.
+function peaks(world,center) {
+  const vertices=new Map();
+  for(const {tri,layer,normal} of world.faces){
+    if(!['f','i'].includes(layer) || Math.abs(normal.y)<.65)continue;
+    const {a,b,c}=tri;
+    const min=Math.min(a.y,b.y,c.y),max=Math.max(a.y,b.y,c.y);
+    for(const p of [a,b,c]){
+      if(center && p.distanceToSquared(center)>400)continue;
+      const key=p.toArray().map(x=>Math.round(x*1000)).join();
+      const v=vertices.get(key) || {p,min,max};
+      v.min=Math.min(min,v.min);
+      v.max=Math.max(max,v.max);
+      vertices.set(key,v);
+    }
+  }
+  return [...vertices.values()].filter(({p,min,max})=>max-p.y<.01 && p.y-min>.05);
+}
+
+const headingAt=degrees=>new V(Math.cos(degrees*Math.PI/180),0,Math.sin(degrees*Math.PI/180));
+
+function searchPeak(world,peak,settings,found) {
+  const launches=[];
+  const step=Math.min(.5,settings.range/12);
+  // Project the summit and a ring of nearby takeoffs back onto exposed terrain.
+  for(let i=-1;i<8;i++){
+    const top=peak.clone().addScaledVector(headingAt(i*45),i<0?0:step);
+    top.y+=step+.05;
+    const ground=world.segment(top,top.clone().setY(peak.y-step-.05));
+    if(ground && ['f','i'].includes(ground.face.layer) && Math.abs(ground.face.normal.y)>=.65)
+      launches.push(ground.point);
+  }
+  if(!launches.length)return;
+  const probe=(start,degrees)=>{
+    const run=attempt(world,start,headingAt(degrees),settings);
+    if(!run)return false;
+    // Keep distinct far-side contacts even when the takeoffs are close.
+    const duplicate=found.some(r=>r.kind===run.kind && r.start.distanceToSquared(start)<1 &&
+      r.direction.dot(run.direction)>.98 && r.contact?.face===run.contact?.face &&
+      r.points.at(-1).distanceToSquared(run.points.at(-1))<1);
+    if(!duplicate)found.push(run);
+    return true;
+  };
+  for(let angle=0;angle<360;angle+=15){
+    // A missed summit can still have a usable run-up just behind the peak.
+    const behind=peak.clone().addScaledVector(headingAt(angle),-step);
+    const fallback=launches.reduce((a,b)=>a.distanceToSquared(behind)<b.distanceToSquared(behind)?a:b);
+    let seed=launches[0];
+    if(!probe(seed,angle)){
+      if(seed===fallback || !probe(fallback,angle))continue;
+      seed=fallback;
+    }
+    for(const start of launches)if(start!==seed)probe(start,angle);
+    for(const delta of [-5,5])probe(seed,angle+delta);
+  }
+}
+
 // Test both sides of steep faces, including cases without a far-side floor.
 export function scan(world,settings,center=null) {
   const found=[], seen=new Set();
@@ -176,17 +244,16 @@ export function scan(world,settings,center=null) {
         if (!ground || !['f','i'].includes(ground.face.layer) ||
             Math.abs(ground.face.normal.y)<.65) continue;
         const start=ground.point;
-        const low=start.clone().addScaledVector(heading,range*.8);
-        low.y+=.55;
-        const barrier=world.segment(start.clone().setY(low.y),low,wall);
-        if (!barrier || Math.abs(barrier.face.normal.y)>.75) continue;
-        const run=trace(world,start,heading,settings);
-        if (run.kind==='Blocked' || !clearsCrest(world,run,barrier,settings)) continue;
+        const run=attempt(world,start,heading,settings);
+        if(!run)continue;
         if (!found.some(r=>r.start.distanceToSquared(start)<1 && r.direction.dot(heading)>.85))
           found.push(run);
         break;
       }
     }
+  }
+  if(settings.advanced){
+    for(const {p} of peaks(world,center))searchPeak(world,p,settings,found);
   }
   return found;
 }

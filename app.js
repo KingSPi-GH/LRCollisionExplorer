@@ -33,7 +33,10 @@ new ResizeObserver(()=>{
 
 let maps=[],current,world,results=[],mode='',launch,aim,job=0;
 let selected=null, batchResults=false;
-const settings=()=>({height:+$('height').value,range:+$('range').value,radius:$('radius').valueAsNumber});
+const settings=()=>({
+  height:+$('height').value,range:+$('range').value,radius:$('radius').valueAsNumber,
+  advanced:$('advanced').checked
+});
 function valid(){
   const {height,range,radius}=settings();
   return height>=.1 && height<=50 && range>=.1 && range<=80 && radius>=0 && radius<=2;
@@ -201,6 +204,7 @@ $('pick').onclick=()=>{reset();mode='launch';$('pick').textContent='Click launch
 $('clear').onclick=reset;
 $('fit').onclick=fit;
 for(const id of ['height','range','radius']) $(id).oninput=()=>{clearResults();plot()};
+$('advanced').onchange=()=>{clearResults();reset()};
 
 // One draw call for every candidate on this map, independent of list pagination.
 function drawResults(){

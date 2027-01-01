@@ -43,6 +43,13 @@ for an `f` or `i` launch, and tests a low straight path against `c` and `w`
 walls only. Stairs can obstruct flight but never count as the barrier.
 The search follows joined wall triangles uphill and across flat caps in the
 vertical plane of travel. The arc must clear and pass the local crest.
+
+**Advanced search** is on by default for local, whole-map and batch searches.
+It also looks for high points on floors and stairs, tests headings every 15°,
+then tries nearby takeoffs and 5° heading adjustments for promising routes.
+Nearby jumps that contact different triangles are kept separate. Uncheck it
+for a faster search using only wall-based launch samples.
+
 All candidates on the active map appear as cyan arcs, including results
 beyond the first page. Click an arc to highlight it and inspect its number
 and coordinates in Jump Envelope without moving the camera. Clicking a list

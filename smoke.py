@@ -1,5 +1,7 @@
 """Optional integration check: requires Playwright, Edge and the local server."""
 from playwright.sync_api import sync_playwright
+import csv
+import math
 import sys
 
 with sync_playwright() as pw:
@@ -57,11 +59,27 @@ with sync_playwright() as pw:
     if len(sys.argv)>1:
         page.screenshot(path=sys.argv[1])
     page.get_by_role("button", name="Reload map").click()
+    assert page.is_checked("#advanced")
     for selector in ["#near", "#scan"]:
         page.click(selector)
         page.wait_for_function("document.querySelector('#status').textContent.includes('unverified')")
         print(page.locator("#status").inner_text())
         assert page.locator("#arcHint").inner_text().split()[0] == page.locator("#status").inner_text().split()[0]
+    # Run the actual whole-map search without seeding the reference position.
+    # Match the mound, downstream slope and endpoint, not just a nearby jump.
+    with page.expect_download() as download:
+        page.click("#export")
+    with download.value.path().open(encoding="utf-8", newline="") as file:
+        rows = list(csv.DictReader(file))
+    def xyz(row, prefix):
+        return tuple(float(row[prefix+axis]) for axis in "XYZ")
+    shrine = [i for i,row in enumerate(rows,1)
+              if row["status"] == "Slope contact" and row["layer"] == "c"
+              and row["triangle"] == "2083"
+              and math.dist(xyz(row,"start"), (19.010,10.038,-497.574)) < .2
+              and math.dist(xyz(row,"end"), (24.875,13.352,-500.960)) < .3]
+    print("P307 Shrine discovery:", shrine)
+    assert shrine, "Whole-map search missed the Shrine route"
     # Locate a real rendered cyan segment rather than relying on fixed coordinates.
     from io import BytesIO
     from PIL import Image
@@ -91,7 +109,7 @@ with sync_playwright() as pw:
           [f.layer,decode(await (await fetch(f.url)).arrayBuffer())])));
         const start = new V(-119.22577616457,-13.62888278486,-662.73752140036);
         const dir = new V(.777310218546,0,.629117496295);
-        const settings = {height:4.45,range:9,radius:.25};
+        const settings = {height:4.45,range:9,radius:.25,advanced:true};
         const point = trace(world,start,dir,{...settings,radius:0});
         const body = trace(world,start,dir,settings);
         const runs = scan(world,settings);
