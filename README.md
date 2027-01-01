@@ -43,14 +43,13 @@ Triangle numbers are zero-based per layer. Layer names are interpretations.
 
 ## Interpreting scans
 
-Local search uses the orbit target, not the camera. Double-click a surface
-to move the target. Search samples both sides of steep triangles, looks down
-for an `f` or `i` launch, and tests a low straight path against `c` and `w`
-walls only. Stairs can obstruct flight but never count as the barrier.
+Search samples both sides of steep triangles, looks down for an `f` or `i`
+launch, and tests a low straight path against `c` and `w` walls only.
+Stairs can obstruct flight but never count as the barrier.
 The search follows joined wall triangles uphill and across flat caps in the
 vertical plane of travel. The arc must clear and pass the local crest.
 
-**Advanced search** is on by default for local, whole-map and batch searches.
+**Advanced search** is on by default.
 It also looks for high points on floors and stairs, tests headings every 15°,
 then tries nearby takeoffs and 5° heading adjustments for promising routes.
 Nearby jumps that contact different triangles are kept separate. Uncheck it
@@ -60,8 +59,7 @@ All candidates on the active map appear as cyan arcs, including results
 beyond the first page. Click an arc to highlight it and inspect its number
 and coordinates in Jump Envelope without moving the camera. Clicking a list
 entry also moves the camera. **Clear** or **C** removes the highlight; **Show jumps
-on map** toggles the background arcs. After a batch search, switch maps to
-see each map's results. CSV exports all results that pass the current filter.
+on map** toggles the background arcs. CSV exports all results that pass the current filter.
 
 **Hide jumps reachable on foot** is on by default. It removes jumps with a
 detected walking route from the arcs, list and CSV. Toggle it without

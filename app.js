@@ -52,7 +52,7 @@ new ResizeObserver(()=>{
 }).observe($('view'));
 
 let maps=[],current,world,results=[],mode='',launch,aim,job=0;
-let selected=null, batchResults=false;
+let selected=null;
 let allResults=[], scanSummary='';
 let searchHits=[], searchIndex=0;
 let jumpHits=[], jumpIndex=0;
@@ -111,11 +111,9 @@ function reset(){
 }
 function cancel(){
   job++;
-  $('batch').textContent='Scan all maps';
 }
 function clearResults(){
   cancel();
-  batchResults=false;
   allResults=[];
   scanSummary='';
   results=[];
@@ -346,44 +344,32 @@ function displayResults(){
   more();
 }
 $('hideWalkable').onchange=()=>{if(scanSummary)displayResults()};
-async function search(scope){
+async function search(){
   if(!world || !valid())return $('status').textContent='Check height, range and radius.';
   reset();
   clearResults();
-  batchResults=scope==='batch';
-  const token=job, params=settings(), center=controls.target.clone();
-  const indices=scope==='batch'?maps.map((_,i)=>i):[current];
-  if(scope==='batch') $('batch').textContent='Stop scan';
+  const token=job, params=settings();
   let failed=0;
-  for(const [i,index] of indices.entries()){
-    $('status').textContent=`Scanning ${i+1}/${indices.length} · ${allResults.length} candidates`;
-    await new Promise(resolve=>setTimeout(resolve,10));
-    if(token!==job)return;
-    try{
-      const data=index===current?{world}:await load(maps[index]);
-      if(token!==job)return;
-      const runs=scan(data.world,params,scope==='near'?center:null);
-      for(const run of runs){
-        const land=landing(data.world,run);
-        const tip=land??run.points.at(-1);
-        const path=new Float32Array(run.points.length*3);
-        run.points.forEach((p,i)=>p.toArray(path,i*3));
-        run.land=land;
-        run.points=[tip];
-        allResults.push({index,run,path,number:allResults.length+1});
-      }
-    }catch(error){failed++;console.warn(maps[index],error)}
-  }
+  $('status').textContent=`Scanning 1/1 · ${allResults.length} candidates`;
+  await new Promise(resolve=>setTimeout(resolve,10));
   if(token!==job)return;
-  $('batch').textContent='Scan all maps';
+  try{
+    const runs=scan(world,params);
+    for(const run of runs){
+      const land=landing(world,run);
+      const tip=land??run.points.at(-1);
+      const path=new Float32Array(run.points.length*3);
+      run.points.forEach((p,i)=>p.toArray(path,i*3));
+      run.land=land;
+      run.points=[tip];
+      allResults.push({index:current,run,path,number:allResults.length+1});
+    }
+  }catch(error){failed++;console.warn(maps[current],error)}
+  if(token!==job)return;
   scanSummary=`${failed} maps failed`;
   displayResults();
 }
-for(const id of ['near','scan','batch']) $(id).onclick=()=>{
-  if(id==='batch' && $('batch').textContent==='Stop scan'){
-    cancel();scanSummary='Stopped';displayResults();
-  }else search(id);
-};
+$('scan').onclick=()=>search();
 $('export').onclick=()=>{
   const rows=['map,status,height,range,radius,startX,startY,startZ,endX,endY,endZ,layer,triangle,slideExit,walkingRouteFound'];
   for(const {index,run} of results)rows.push([maps[index].name,run.kind,settings().height,settings().range,settings().radius,
@@ -454,7 +440,7 @@ async function chooseSearch(index=searchIndex){
   if(!hit)return;
   closeSearch();
   canvas.focus();
-  if(hit.index!==current)await show(hit.index,batchResults && !!scanSummary);
+  if(hit.index!==current)await show(hit.index);
 }
 function typingTarget(target){
   const tag=target.tagName;
@@ -538,7 +524,7 @@ try{
   maps.forEach((map,i)=>{
     const option=new Option(mapLabel(map),i);option.title=map.folder;$('maps').add(option);
   });
-  $('maps').onchange=()=>show(+$('maps').value,batchResults && !!scanSummary).catch(error);
+  $('maps').onchange=()=>show(+$('maps').value).catch(error);
   canvas.tabIndex=0;
   $('mapQuery').oninput=()=>{searchIndex=0;renderSearch()};
   $('search').onclick=event=>{if(event.target===$('search'))closeSearch()};
@@ -589,7 +575,7 @@ try{
     const next=current+(event.key==='PageDown'?1:-1);
     if(next<0 || next>=maps.length)return;
     event.preventDefault();
-    show(next,batchResults && !!scanSummary).catch(error);
+    show(next).catch(error);
   });
   const shrine=maps.findIndex(m=>m.name==='b_loc100 · P307');
   if(shrine>=0 && await show(shrine)){

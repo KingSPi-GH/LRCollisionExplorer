@@ -76,18 +76,17 @@ with sync_playwright() as pw:
     assert page.is_checked("#advanced")
     assert page.is_checked("#hideWalkable")
     page.uncheck("#hideWalkable")
-    for selector in ["#near", "#scan"]:
-        previous = page.locator("#status").inner_text()
-        page.click(selector)
-        page.wait_for_function(
-            """previous => {
-              const text = document.querySelector('#status').textContent;
-              return text !== previous && text.includes('unverified') && !text.includes('Scanning');
-            }""",
-            arg=previous)
-        print(page.locator("#status").inner_text())
-        assert page.locator("#arcHint").inner_text().split()[0] == page.locator("#status").inner_text().split()[0]
-    # Run the actual whole-map search without seeding the reference position.
+    previous = page.locator("#status").inner_text()
+    page.click("#scan")
+    page.wait_for_function(
+        """previous => {
+          const text = document.querySelector('#status').textContent;
+          return text !== previous && text.includes('unverified') && !text.includes('Scanning');
+        }""",
+        arg=previous)
+    print(page.locator("#status").inner_text())
+    assert page.locator("#arcHint").inner_text().split()[0] == page.locator("#status").inner_text().split()[0]
+    # Run the actual map search without seeding the reference position.
     # Match the mound, downstream slope and endpoint, not just a nearby jump.
     with page.expect_download() as download:
         page.click("#export")

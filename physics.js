@@ -255,14 +255,13 @@ function attempt(world,start,heading,settings) {
 
 // Identify local highs relative to the adjacent walkable triangles. Group by
 // position because the same vertex can have different indices at mesh seams.
-function peaks(world,center) {
+function peaks(world) {
   const vertices=new Map();
   for(const {tri,layer,normal} of world.faces){
     if(!['f','i'].includes(layer) || Math.abs(normal.y)<.65)continue;
     const {a,b,c}=tri;
     const min=Math.min(a.y,b.y,c.y),max=Math.max(a.y,b.y,c.y);
     for(const p of [a,b,c]){
-      if(center && p.distanceToSquared(center)>400)continue;
       const key=p.toArray().map(x=>Math.round(x*1000)).join();
       const v=vertices.get(key) || {p,min,max};
       v.min=Math.min(min,v.min);
@@ -312,14 +311,13 @@ function searchPeak(world,peak,settings,found) {
 }
 
 // Test both sides of steep faces, including cases without a far-side floor.
-export function scan(world,settings,center=null) {
+export function scan(world,settings) {
   const found=[], seen=new Set();
   const {height,range}=settings;
   for (const face of world.faces) {
     const {tri,normal}=face;
     if (!wall(face) || Math.abs(normal.y)>.7) continue;
     const mid=tri.getMidpoint(new V());
-    if (center && mid.distanceTo(center)>20) continue;
     const dir=new V(normal.x,0,normal.z).normalize();
     for (const sign of [-1,1]) {
       const heading=dir.clone().multiplyScalar(sign);
@@ -343,7 +341,7 @@ export function scan(world,settings,center=null) {
     }
   }
   if(settings.advanced){
-    for(const {p} of peaks(world,center))searchPeak(world,p,settings,found);
+    for(const {p} of peaks(world))searchPeak(world,p,settings,found);
   }
   if(found.length)classifyWalks(world,found,settings.radius??.25);
   return found;
