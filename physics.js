@@ -108,17 +108,76 @@ function clearsCrest(world,run,barrier,{height,range}) {
   return climbed;
 }
 
-// Sample the bottom of a rounded body across its width. A radius of zero
-// reproduces a centreline probe. All layers still obstruct the flight.
-export function trace(world,start,direction,{height,range,radius=.25}) {
-  const points=[start.clone()];
-  const steps=Math.max(48,Math.ceil(range*6));
+function footprint(direction,radius) {
   const offsets=[new V()];
   const count=Math.ceil(radius/.125);
   for(let i=1;i<=count;i++){
     const x=radius*i/count, y=radius-Math.sqrt(Math.max(0,radius*radius-x*x));
     for(const side of [-x,x])offsets.push(new V(-direction.z*side,y,direction.x*side));
   }
+  return offsets;
+}
+
+// Follow a descending surface until the full footprint has cleared the wall.
+// Probe vertically rather than relying on mesh indices: PHB layers can overlap
+// and adjacent triangles need not share vertices.
+function slideExit(world,contact,heading,radius) {
+  const lanes=footprint(heading,radius);
+  const stride=.125, bodyHeight=1.7, tolerance=.025;
+  const clearance=Math.max(.5,2*radius);
+  let previous=contact.center, lowest=previous.y, clearDistance=0;
+  for(let distance=stride;distance<=12;distance+=stride){
+    const next=previous.clone().addScaledVector(heading,stride);
+    let support=-Infinity, onWall=false;
+    for(const offset of lanes){
+      const foot=next.clone().add(offset);
+      // A vertical ray alone misses thin, upright partitions between samples.
+      const from=previous.clone().add(offset);
+      for(const lift of [.06,bodyHeight*.5,bodyHeight-offset.y]){
+        const a=from.clone().setY(from.y+lift);
+        if(world.segment(a,a.clone().addScaledVector(heading,stride)))return null;
+      }
+      // The first surface below head height is either an obstruction or
+      // support. Use the highest lane so the body cannot sink into a ridge.
+      const hit=world.segment(foot.clone().setY(previous.y+bodyHeight),
+        foot.clone().setY(contact.center.y-12));
+      if(!hit)continue;
+      const y=hit.point.y-offset.y;
+      const walkable=['f','i'].includes(hit.face.layer) && Math.abs(hit.face.normal.y)>=.65;
+      // Once on walkable ground a gentle rise is ordinary terrain, not a lip.
+      const limit=walkable && clearDistance>0 ? previous.y+stride : lowest+tolerance;
+      if(y>limit)return null;
+      support=Math.max(support,y);
+      if(!walkable)onWall=true;
+    }
+    if(Number.isFinite(support)){
+      next.y=support;
+      lowest=Math.min(lowest,support);
+    }
+    clearDistance=onWall?0:clearDistance+stride;
+    if(clearDistance>=clearance)return Number.isFinite(support)?'Walkable floor':'Open edge';
+    previous=next;
+  }
+  return null;
+}
+
+function validateSlide(world,contact,direction,radius) {
+  const n=contact.face.normal;
+  const downhill=new V(n.x,0,n.z).multiplyScalar(Math.sign(n.y)).normalize();
+  // Test retained forward momentum, blended motion and gravity-driven descent.
+  for(const heading of [direction,direction.clone().add(downhill).normalize(),downhill]){
+    const exit=slideExit(world,contact,heading,radius);
+    if(exit)return exit;
+  }
+  return null;
+}
+
+// Sample the bottom of a rounded body across its width. A radius of zero
+// reproduces a centreline probe. All layers still obstruct the flight.
+export function trace(world,start,direction,{height,range,radius=.25}) {
+  const points=[start.clone()];
+  const steps=Math.max(48,Math.ceil(range*6));
+  const offsets=footprint(direction,radius);
   for (let i=1;i<=steps;i++) {
     const t=i/steps;
     const p=start.clone().addScaledVector(direction,range*t);
@@ -145,8 +204,9 @@ export function trace(world,start,direction,{height,range,radius=.25}) {
       const descending=contact.center.clone().sub(start).dot(direction)>range/2;
       const slope=up<.87 || (wall(contact.face) && up<.985);
       const blocked=!descending || up<.08 || (slope ? downhill<=.001 : wall(contact.face) && downhill<-.001);
-      const kind=blocked?'Blocked':slope?'Slope contact':'Surface contact';
-      return {start,direction,points,kind,contact};
+      const slide=slope && !blocked ? validateSlide(world,contact,direction,radius) : undefined;
+      const kind=blocked || slide===null?'Blocked':slope?'Slope contact':'Surface contact';
+      return {start,direction,points,kind,contact,slide};
     }
     points.push(p);
   }

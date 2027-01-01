@@ -180,7 +180,7 @@ Launch  ${fmt(launch)}
 Aim     ${fmt(aim)}
 XZ ${distance.toFixed(2)}  ΔY ${(aim.y-launch.y).toFixed(2)}
 End     ${fmt(end)}
-Aim sets heading only.`;
+${run.slide===null?'No clear slide exit.':run.slide?`Slide exit: ${run.slide}`:'Aim sets heading only.'}`;
   render();
 }
 const ray=new T.Raycaster();
@@ -356,9 +356,9 @@ for(const id of ['near','scan','batch']) $(id).onclick=()=>{
   }else search(id);
 };
 $('export').onclick=()=>{
-  const rows=['map,status,height,range,radius,startX,startY,startZ,endX,endY,endZ,layer,triangle'];
+  const rows=['map,status,height,range,radius,startX,startY,startZ,endX,endY,endZ,layer,triangle,slideExit'];
   for(const {index,run} of results)rows.push([maps[index].name,run.kind,settings().height,settings().range,settings().radius,
-    ...run.start.toArray(),...run.points.at(-1).toArray(),run.contact?.face.layer,run.contact?.face.id].join(','));
+    ...run.start.toArray(),...run.points.at(-1).toArray(),run.contact?.face.layer,run.contact?.face.id,run.slide].join(','));
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([rows.join('\r\n')],{type:'text/csv'}));
   a.download='lr-candidates.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);

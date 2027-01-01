@@ -39,14 +39,22 @@ with sync_playwright() as pw:
         const search=(...faces)=>scan(new World([floor,...faces]),params).length;
         const probe=radius=>trace(new World([floor,narrow]),new V(-4,0,0),
           new V(1,0,0),{...params,radius}).kind;
+        const ramp=['c',strip([[1,4],[5,2]])];
+        const ceiling=['w',strip([[4,3.8],[5,3.8]])];
+        const post=['c',strip([[4,2],[4,5]],.1,.2)];
+        const slide=(...layers)=>trace(new World([ramp,...layers]),new V(-4,0,0),
+          new V(1,0,0),params).slide;
         return {short:search(wall),stairs:search(stairs),tall:search(wall,tall),
+          floor:slide(floor),edge:slide(),ceiling:slide(ceiling),post:slide(post),
           longCap:search(wall,cap),point:probe(0),wide:probe(.25)};
     }""")
     print("Synthetic geometry", checks)
     assert checks["short"] > 0 and checks["stairs"] == checks["tall"] == checks["longCap"] == 0
     assert checks["point"] != "Blocked" and checks["wide"] == "Blocked"
+    assert checks["floor"] == "Walkable floor" and checks["edge"] == "Open edge"
+    assert checks["ceiling"] is None and checks["post"] is None
     assert page.locator("#trial, #shrine").count() == 0
-    assert page.evaluate("""async () => {
+    slides = page.evaluate("""async () => {
         const {decode}=await import('/phb.js');
         const {World,trace}=await import('/physics.js');
         const {Vector3:V}=await import('/three.js');
@@ -54,8 +62,14 @@ with sync_playwright() as pw:
         const world=new World(await Promise.all(map.files.map(async f=>
           [f.layer,decode(await (await fetch(f.url)).arrayBuffer())])));
         const ground=world.segment(new V(19.01,10.2,-497.574),new V(19.01,9.8,-497.574));
-        return trace(world,ground.point,new V(Math.sqrt(3)/2,0,-.5),{height:4.45,range:9}).kind;
-    }""") == "Slope contact"
+        const settings={height:4.45,range:9,radius:.25};
+        const shrine=trace(world,ground.point,new V(Math.sqrt(3)/2,0,-.5),settings);
+        const pocket=trace(world,new V(-1.655,3.424,-390.830),new V(.632,0,8.978).normalize(),settings);
+        return [shrine,pocket].map(r=>[r.kind,r.contact?.face.id,r.slide]);
+    }""")
+    print("P307 slide exits:", slides)
+    assert slides[0] == ["Slope contact",2083,"Walkable floor"]
+    assert slides[1] == ["Blocked",4089,None]
     if len(sys.argv)>1:
         page.screenshot(path=sys.argv[1])
     page.get_by_role("button", name="Reload map").click()
@@ -75,11 +89,13 @@ with sync_playwright() as pw:
         return tuple(float(row[prefix+axis]) for axis in "XYZ")
     shrine = [i for i,row in enumerate(rows,1)
               if row["status"] == "Slope contact" and row["layer"] == "c"
-              and row["triangle"] == "2083"
+              and row["triangle"] == "2083" and row["slideExit"] == "Walkable floor"
               and math.dist(xyz(row,"start"), (19.010,10.038,-497.574)) < .2
               and math.dist(xyz(row,"end"), (24.875,13.352,-500.960)) < .3]
     print("P307 Shrine discovery:", shrine)
     assert shrine, "Whole-map search missed the Shrine route"
+    assert not any(row["layer"]=="c" and row["triangle"]=="4089" and
+                   math.dist(xyz(row,"start"),(-1.655,3.424,-390.830)) < .1 for row in rows)
     # Locate a real rendered cyan segment rather than relying on fixed coordinates.
     from io import BytesIO
     from PIL import Image

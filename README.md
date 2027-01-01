@@ -61,10 +61,20 @@ The test samples a rounded footprint along `y = y0 + 4h t(1−t)` until first
 contact or return to launch height. The trial radius of 0.25 uses five paths
 across a width of 0.50. End coordinates describe the centre path at contact;
 the face can be touched by a side probe. “Open at range” is not proof of a
-landing or escape. “Slope contact” requires a descending jump and a surface
-falling away in the travel direction. It does not guarantee a slide. This is
-not a full capsule simulation: narrow features between samples, upper-body
-clearance, jump timing, frame rate, glide and progression flags remain untested.
+landing or escape.
+
+“Slope contact” requires a descending jump and a downhill exit. The explorer
+checks the forward direction, the initial slope's steepest descent, and a
+blend of both. It samples the terrain every 0.125 units for up to 12 units,
+checking the body width and an estimated 1.7 units of headroom. A route must
+clear the wall onto walkable ground or an open edge. **Open edge** means no
+support was detected within the probe depth, not a guaranteed safe landing.
+The arc and end coordinates still stop at first contact; the predicted exit
+appears separately in Jump Envelope and the CSV `slideExit` field.
+
+This is not a full capsule simulation. Narrow features between samples, curved
+slides, airborne head clearance, jump timing, frame rate, glide and progression
+flags can still affect results.
 
 Optional regression test: with Edge, Python Playwright, Pillow, and the default
 server running, run `py -3 smoke.py`.
