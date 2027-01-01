@@ -16,6 +16,39 @@ SETUP = (
 STATIC = {"index.html": "text/html", "app.js": "text/javascript", "physics.js": "text/javascript",
           "phb.js": "text/javascript",
           "three.js": "text/javascript", "OrbitControls.js": "text/javascript", "style.css": "text/css"}
+LOCATIONS = {
+    "002": "Luxerion North Station",
+    "006": "Luxerion South Station",
+    "009": "Luxerion Cathedral",
+    "015": "Luxerion Phone Booth",
+    "016": "Luxerion Graveyard",
+    "040": "Luxerion Cathedral (2)",
+    "049": "Luxerion Cathedral (3)",
+    "100": "Yusnaan Station",
+    "101": "Yusnaan Station (2)",
+    "104": "Yusnaan Slaughterhouse",
+    "107": "Yusnaan Warehouse",
+    "115": "Yusnaan Augur's Quarter Gate",
+    "118": "Yusnaan Palace Entryway",
+    "123": "Yusnaan Palace Ground Floor",
+    "124": "Yusnaan Augur's Quarter",
+    "125": "Yusnaan Augur's Quarter",
+    "132": "Yusnaan Palace",
+    "201": "Wildlands - Canopus Village",
+    "202": "Wildlands Station",
+    "205": "Wildlands - Aryas Village",
+    "237": "Wildlands - Moogle Village",
+    "240": "Wildlands - Jagd Village",
+    "250": "Wildlands - Poltae",
+    "302": "Dead Dunes - Ruins North Gate",
+    "305": "Dead Dunes - GOTC Shrine",
+    "307": "Dead Dunes - Ruffian",
+    "310": "Dead Dunes - Dry Floodlands Shrine",
+    "316": "Dead Dunes - Ruffian Building",
+    "350": "Dead Dunes - Parandus Room",
+    "623": "Wildlands - Temple of the Goddess",
+    "665": "Luxerion - God's Sanctum",
+}
 
 
 def catalog(root):
@@ -27,6 +60,8 @@ def catalog(root):
         prefix, layer, number = match.groups()
         key = (path.parent, prefix, number)
         group = groups.setdefault(key, dict(name=f"{prefix} · P{number}", folder=str(path.parent.relative_to(root)), files=[]))
+        if number in LOCATIONS:
+            group["reference"] = LOCATIONS[number]
         url = f"/mesh/{len(paths)}"
         paths[url] = path
         group["files"].append(dict(url=url, layer=layer))

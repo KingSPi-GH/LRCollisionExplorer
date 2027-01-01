@@ -10,7 +10,14 @@
   <div id="view"></div>
   <header><b>LR</b> Collision Explorer <small id="stats"></small></header>
   <div id="hud">Loading collision data…</div>
-  <footer>Drag orbit &nbsp; / &nbsp; Right drag pan &nbsp; / &nbsp; Wheel zoom &nbsp; / &nbsp; Double-click focus &nbsp; / &nbsp; Page Up/Down maps</footer>
+  <footer>Drag orbit &nbsp; / &nbsp; Right drag pan &nbsp; / &nbsp; Wheel zoom &nbsp; / &nbsp; Double-click focus &nbsp; / &nbsp; Page Up/Down maps &nbsp; / &nbsp; F search</footer>
+  <div id="search" hidden>
+    <div id="searchPanel" role="dialog" aria-modal="true" aria-label="Search maps">
+      <input id="mapQuery" type="search" placeholder="Search maps by codename or location" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-controls="mapHits">
+      <div id="mapHits" role="listbox" aria-label="Matching maps"></div>
+      <small>↑↓ move · Enter open · Esc cancel</small>
+    </div>
+  </div>
 </main>
 <aside>
   <section>

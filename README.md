@@ -27,7 +27,10 @@ under the MIT license in THREE-LICENSE.txt.
 
 Use **Reload map** to frame the current map's floor again without losing
 search results. **Page Down** and **Page Up** move to the next or previous
-map in the dropdown. White is launch, pink is the heading reference at level range,
+map in the dropdown. Known locations such as Dead Dunes - Ruffian appear
+beside the map codename. Press **F** to search by codename or location.
+Up and Down move through matches, Enter opens the highlighted map, and Esc cancels.
+White is launch, pink is the heading reference at level range,
 and purple ends at first contact. The overlay shows through surfaces. Rotate
 or enable wireframe to inspect depth.
 

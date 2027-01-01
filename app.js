@@ -5,6 +5,7 @@ import {World,trace,scan} from './physics.js';
 
 const $=id=>document.getElementById(id);
 const V=T.Vector3, fmt=p=>p.toArray().map(x=>x.toFixed(3)).join('  ');
+const mapLabel=map=>map.reference?`${map.name} · ${map.reference}`:map.name;
 const colors={f:0x46b663,c:0xffdf3e,w:0xff534d,i:0x428aff,d:0x6666cc,e:0x00ffff,L:0xff00ff};
 const names={f:'Floor',c:'Wall',w:'Wall',i:'Stairs'};
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(52,1,.025,12000);
@@ -53,6 +54,7 @@ new ResizeObserver(()=>{
 let maps=[],current,world,results=[],mode='',launch,aim,job=0;
 let selected=null, batchResults=false;
 let allResults=[], scanSummary='';
+let searchHits=[], searchIndex=0;
 const settings=()=>({
   height:+$('height').value,range:+$('range').value,radius:$('radius').valueAsNumber,
   advanced:$('advanced').checked
@@ -139,7 +141,7 @@ async function show(index,keep=false){
     label.title=`${geo.index.count/3} triangles`;
     $('layers').append(label);
   }
-  $('stats').textContent=`${maps[index].name}  /  ${count.toLocaleString()} triangles`;
+  $('stats').textContent=`${mapLabel(maps[index])}  /  ${count.toLocaleString()} triangles`;
   $('hud').textContent='Hover a surface for native XYZ';
   drawResults();
   fit();
@@ -314,7 +316,7 @@ function displayResults(){
       const btn=document.createElement('button');
       btn.id=`jump-${number}`;
       btn.setAttribute('aria-pressed',String(selected===result));
-      btn.textContent=`#${number} · ${maps[index].name} / ${run.kind}${run.walkable?' · Walkable':''} · ${fmt(run.start)}`;
+      btn.textContent=`#${number} · ${mapLabel(maps[index])} / ${run.kind}${run.walkable?' · Walkable':''} · ${fmt(run.start)}`;
       btn.onclick=()=>selectResult(result,true).catch(error);
       $('results').append(btn);
     }
@@ -372,18 +374,102 @@ $('export').onclick=()=>{
   a.download='lr-candidates.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
 function error(e){$('hud').textContent=e.message}
+function mapText(map){
+  return [map.name,map.folder,map.reference].filter(Boolean).join(' ').toLowerCase();
+}
+function searchOpen(){return !$('search').hidden}
+function closeSearch(){
+  $('search').hidden=true;
+  $('mapQuery').value='';
+  $('mapHits').replaceChildren();
+  searchHits=[];searchIndex=0;
+}
+function renderSearch(){
+  const query=$('mapQuery').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  searchHits=maps.map((map,index)=>({map,index})).filter(({map})=>{
+    const text=mapText(map);
+    return query.every(token=>text.includes(token));
+  });
+  if(!searchHits.length)searchIndex=0;
+  else if(searchIndex>=searchHits.length)searchIndex=searchHits.length-1;
+  const hits=$('mapHits');
+  hits.replaceChildren();
+  if(!searchHits.length){
+    const empty=document.createElement('small');
+    empty.textContent='No matching maps';
+    hits.append(empty);
+    $('mapQuery').removeAttribute('aria-activedescendant');
+    return;
+  }
+  searchHits.forEach(({map,index},i)=>{
+    const button=document.createElement('button');
+    button.type='button';
+    button.id=`mapHit-${i}`;
+    button.setAttribute('role','option');
+    button.setAttribute('aria-selected',i===searchIndex);
+    button.textContent=mapLabel(map);
+    button.title=map.folder;
+    button.onclick=()=>chooseSearch(i);
+    hits.append(button);
+  });
+  const active=$(`mapHit-${searchIndex}`);
+  $('mapQuery').setAttribute('aria-activedescendant',active.id);
+  active.scrollIntoView({block:'nearest'});
+}
+function moveSearch(step){
+  if(!searchHits.length)return;
+  searchIndex=(searchIndex+step+searchHits.length)%searchHits.length;
+  renderSearch();
+}
+function openSearch(){
+  $('search').hidden=false;
+  $('mapQuery').value='';
+  const currentHit=maps.findIndex((_,index)=>index===current);
+  searchIndex=Math.max(0,currentHit);
+  renderSearch();
+  $('mapQuery').focus();
+}
+async function chooseSearch(index=searchIndex){
+  const hit=searchHits[index];
+  if(!hit)return;
+  closeSearch();
+  canvas.focus();
+  if(hit.index!==current)await show(hit.index,batchResults && !!scanSummary);
+}
+function typingTarget(target){
+  const tag=target.tagName;
+  return tag==='INPUT' || tag==='TEXTAREA' || tag==='SELECT';
+}
 try{
   maps=await (await get('/maps')).json();
   if(!maps.length)throw Error('No PHB groups found. Start with a map directory.');
   maps.forEach((map,i)=>{
-    const option=new Option(map.name,i);option.title=map.folder;$('maps').add(option);
+    const option=new Option(mapLabel(map),i);option.title=map.folder;$('maps').add(option);
   });
   $('maps').onchange=()=>show(+$('maps').value,batchResults && !!scanSummary).catch(error);
+  canvas.tabIndex=0;
+  $('mapQuery').oninput=()=>{searchIndex=0;renderSearch()};
+  $('search').onclick=event=>{if(event.target===$('search'))closeSearch()};
+  $('mapQuery').onkeydown=event=>{
+    if(event.key==='ArrowDown'){event.preventDefault();moveSearch(1)}
+    else if(event.key==='ArrowUp'){event.preventDefault();moveSearch(-1)}
+    else if(event.key==='Enter'){event.preventDefault();chooseSearch().catch(error)}
+    else if(event.key==='Escape'){event.preventDefault();closeSearch()}
+  };
   document.addEventListener('keydown',event=>{
-    if(event.key!=='PageUp' && event.key!=='PageDown')return;
+    if(searchOpen()){
+      if(event.key==='Escape'){event.preventDefault();closeSearch()}
+      return;
+    }
     if(event.altKey || event.ctrlKey || event.metaKey)return;
-    const tag=event.target.tagName;
-    if(tag==='INPUT' || tag==='TEXTAREA' || tag==='SELECT')return;
+    if(event.key==='f' || event.key==='F'){
+      if(typingTarget(event.target))return;
+      event.preventDefault();
+      openSearch();
+      return;
+    }
+    if(event.key!=='PageUp' && event.key!=='PageDown')return;
+    if(typingTarget(event.target))return;
     const next=current+(event.key==='PageDown'?1:-1);
     if(next<0 || next>=maps.length)return;
     event.preventDefault();
