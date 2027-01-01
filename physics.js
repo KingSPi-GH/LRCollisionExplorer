@@ -1,0 +1,192 @@
+import {Vector3 as V, Triangle, Ray} from 'three';
+
+// XZ broad phase. Keep very large faces separately instead of filling the grid.
+const cell = n => Math.floor(n/4);
+export class World {
+  grid = new Map();
+  large = [];
+  faces = [];
+  constructor(layers) {
+    for (const [layer,geo] of layers) {
+      const vertex = i => new V().fromBufferAttribute(geo.attributes.position, geo.index.getX(i));
+      for (let i=0; i<geo.index.count; i+=3) {
+        const tri = new Triangle(vertex(i),vertex(i+1),vertex(i+2));
+        const normal = tri.getNormal(new V());
+        if (!normal.lengthSq()) continue;
+        const {a,b,c} = tri;
+        const face = {tri,normal,layer,id:i/3,
+          minY:Math.min(a.y,b.y,c.y),maxY:Math.max(a.y,b.y,c.y)};
+        this.faces.push(face);
+        const x0=cell(Math.min(a.x,b.x,c.x)), x1=cell(Math.max(a.x,b.x,c.x));
+        const z0=cell(Math.min(a.z,b.z,c.z)), z1=cell(Math.max(a.z,b.z,c.z));
+        if ((x1-x0+1)*(z1-z0+1)>256) { this.large.push(face); continue; }
+        for (let x=x0;x<=x1;x++) for (let z=z0;z<=z1;z++) {
+          const key = x+','+z;
+          if (!this.grid.has(key)) this.grid.set(key,[]);
+          this.grid.get(key).push(face);
+        }
+      }
+    }
+  }
+  nearby(a,b,visit) {
+    visit(this.large);
+    for (let x=cell(Math.min(a.x,b.x));x<=cell(Math.max(a.x,b.x));x++)
+      for (let z=cell(Math.min(a.z,b.z));z<=cell(Math.max(a.z,b.z));z++){
+        const faces=this.grid.get(x+','+z);
+        if(faces) visit(faces);
+      }
+  }
+  segment(a,b,filter=null) {
+    const dir=b.clone().sub(a);
+    const minY=Math.min(a.y,b.y)-1e-7, maxY=Math.max(a.y,b.y)+1e-7;
+    let limit=dir.length()+1e-7, hit=null;
+    const ray=new Ray(a,dir.normalize()), p=new V();
+    function test(faces) {
+      for (const face of faces) {
+        if(face.maxY<minY || face.minY>maxY || (filter && !filter(face))) continue;
+        const {a:v,b:w,c:u}=face.tri;
+        if (!ray.intersectTriangle(v,w,u,false,p)) continue;
+        const d=p.distanceTo(a);
+        if (d<limit) { hit={face,point:p.clone()}; limit=d; }
+      }
+    }
+    this.nearby(a,b,test);
+    return hit;
+  }
+}
+
+const wall=face=>face.layer==='c' || face.layer==='w';
+
+// Follow the wall in the vertical slice through this jump, not the whole
+// connected mesh: a taller section several metres sideways is irrelevant.
+function clearsCrest(world,run,barrier,{height,range}) {
+  const {start,direction}=run;
+  const along=p=>(p.x-start.x)*direction.x+(p.z-start.z)*direction.z;
+  const across=p=>(p.z-start.z)*direction.x-(p.x-start.x)*direction.z;
+  const finish=along(run.points.at(-1));
+  const base=along(barrier.point);
+  if(finish<base+.25)return false;
+  const faces=new Set(), sections=[];
+  world.nearby(start,start.clone().addScaledVector(direction,range),group=>{
+    for(const face of group)if(wall(face))faces.add(face);
+  });
+  for(const face of faces){
+    const {a,b,c}=face.tri;
+    const cuts=[];
+    for(const [p,q] of [[a,b],[b,c],[c,a]]){
+      const u=across(p),v=across(q);
+      if(Math.abs(u)<1e-7)cuts.push(p);
+      else if(Math.abs(v)>=1e-7 && u*v<0)cuts.push(p.clone().lerp(q,u/(u-v)));
+    }
+    if(cuts.length!==2)continue;
+    const [p,q]=cuts;
+    if(Math.max(p.y,q.y)<barrier.point.y-.02 || Math.max(along(p),along(q))<0)continue;
+    sections.push({p,q});
+  }
+  // Walk uphill across triangle seams (including T-junctions), across a
+  // flat cap, and stop at the first downhill side. Test both ends of each
+  // straight section: a concave parabola stays above the chord between them.
+  const queue=[barrier.point], visited=new Set();
+  let climbed=false;
+  for(const point of queue){
+    for(const section of sections){
+      if(visited.has(section))continue;
+      const {p,q}=section;
+      const edge=q.clone().sub(p);
+      const t=Math.max(0,Math.min(1,point.clone().sub(p).dot(edge)/(edge.lengthSq()||1)));
+      if(p.clone().addScaledVector(edge,t).distanceToSquared(point)>.02**2)continue;
+      visited.add(section);
+      for(const end of [p,q]){
+        if(end.y<point.y-.001 || (end.y<=point.y+.001 && along(end)<=along(point)))continue;
+        const x=along(end),fraction=x/range;
+        if(x<0 || x>=finish-.01 || start.y+4*height*fraction*(1-fraction)<=end.y+.001)return false;
+        if(end.y>barrier.point.y+.001)climbed=true;
+        queue.push(end);
+      }
+    }
+  }
+  return climbed;
+}
+
+// Sample the bottom of a rounded body across its width. A radius of zero
+// reproduces a centreline probe. All layers still obstruct the flight.
+export function trace(world,start,direction,{height,range,radius=.25}) {
+  const points=[start.clone()];
+  const steps=Math.max(48,Math.ceil(range*6));
+  const offsets=[new V()];
+  const count=Math.ceil(radius/.125);
+  for(let i=1;i<=count;i++){
+    const x=radius*i/count, y=radius-Math.sqrt(Math.max(0,radius*radius-x*x));
+    for(const side of [-x,x])offsets.push(new V(-direction.z*side,y,direction.x*side));
+  }
+  for (let i=1;i<=steps;i++) {
+    const t=i/steps;
+    const p=start.clone().addScaledVector(direction,range*t);
+    p.y+=4*height*t*(1-t);
+    // Ignore only the launch surface at the initial point.
+    const from=i===1 ? start.clone().lerp(p,0.001) : points.at(-1);
+    let contact=null, nearest=Infinity;
+    for(const offset of offsets){
+      const a=from.clone().add(offset);
+      const hit=world.segment(a,p.clone().add(offset));
+      if(!hit)continue;
+      const distance=hit.point.distanceToSquared(a);
+      if(distance<nearest){
+        contact={...hit,center:hit.point.clone().sub(offset)};
+        nearest=distance;
+      }
+    }
+    if (contact) {
+      points.push(contact.center);
+      const n=contact.face.normal, up=Math.abs(n.y);
+      // PHB winding varies. Orient the normal upwards before testing whether
+      // this surface actually falls away along the direction of travel.
+      const downhill=n.dot(direction)*Math.sign(n.y);
+      const descending=contact.center.clone().sub(start).dot(direction)>range/2;
+      const slope=up<.87 || (wall(contact.face) && up<.985);
+      const blocked=!descending || up<.08 || (slope ? downhill<=.001 : wall(contact.face) && downhill<-.001);
+      const kind=blocked?'Blocked':slope?'Slope contact':'Surface contact';
+      return {start,direction,points,kind,contact};
+    }
+    points.push(p);
+  }
+  return {start,direction,points,kind:'Open at range',contact:null};
+}
+
+// Test both sides of steep faces, including cases without a far-side floor.
+export function scan(world,settings,center=null) {
+  const found=[], seen=new Set();
+  const {height,range}=settings;
+  for (const face of world.faces) {
+    const {tri,normal}=face;
+    if (!wall(face) || Math.abs(normal.y)>.7) continue;
+    const mid=tri.getMidpoint(new V());
+    if (center && mid.distanceTo(center)>20) continue;
+    const dir=new V(normal.x,0,normal.z).normalize();
+    for (const sign of [-1,1]) {
+      const heading=dir.clone().multiplyScalar(sign);
+      const key=[Math.round(mid.x),Math.round(mid.y),Math.round(mid.z),
+        Math.round(heading.x*2),Math.round(heading.z*2)].join();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      for (const factor of [.45,.3,.6]) {
+        const top=mid.clone().addScaledVector(heading,-range*factor);
+        top.y+=height;
+        const ground=world.segment(top,top.clone().setY(mid.y-height));
+        if (!ground || !['f','i'].includes(ground.face.layer) ||
+            Math.abs(ground.face.normal.y)<.65) continue;
+        const start=ground.point;
+        const low=start.clone().addScaledVector(heading,range*.8);
+        low.y+=.55;
+        const barrier=world.segment(start.clone().setY(low.y),low,wall);
+        if (!barrier || Math.abs(barrier.face.normal.y)>.75) continue;
+        const run=trace(world,start,heading,settings);
+        if (run.kind==='Blocked' || !clearsCrest(world,run,barrier,settings)) continue;
+        if (!found.some(r=>r.start.distanceToSquared(start)<1 && r.direction.dot(heading)>.85))
+          found.push(run);
+        break;
+      }
+    }
+  }
+  return found;
+}

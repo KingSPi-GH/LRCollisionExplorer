@@ -1,0 +1,109 @@
+"""Optional integration check: requires Playwright, Edge and the local server."""
+from playwright.sync_api import sync_playwright
+import sys
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(channel="msedge", args=["--enable-unsafe-swiftshader"])
+    page = browser.new_page(viewport={"width": 1300, "height": 800})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: print(m.text[:200]) if m.type == 'error' else None)
+    page.set_default_timeout(12000)
+    page.goto("http://127.0.0.1:8731/")
+    print(page.locator("#hud").inner_text(), errors)
+    page.wait_for_function("document.querySelector('#stats').textContent.includes('P307')")
+    checks = page.evaluate("""async () => {
+        const {World,trace,scan} = await import('/physics.js');
+        const {Vector3:V,BufferGeometry,Float32BufferAttribute} = await import('/three.js');
+        // Extrude each XY profile along Z, splitting every quad into triangles.
+        function strip(profile,z0=-3,z1=3) {
+          const positions=[],indices=[];
+          for(const [x,y] of profile) {
+            const i=positions.length/3;
+            positions.push(x,y,z0,x,y,z1);
+            if(i)indices.push(i-2,i-1,i,i-1,i+1,i);
+          }
+          const g=new BufferGeometry();
+          g.setAttribute('position',new Float32BufferAttribute(positions,3));
+          return g.setIndex(indices);
+        }
+        const floor=['f',strip([[-12,0],[12,0]])];
+        const wall=['w',strip([[0,0],[0,1],[0,2]])];
+        const stairs=['i',wall[1]];
+        const tall=['c',strip([[0,2],[0,3],[.3,6]])];
+        const cap=['c',strip([[0,2],[1,2],[10,2]])];
+        const narrow=['w',strip([[0,0],[0,7]],.1,.18)];
+        const params={height:4.45,range:9,radius:.25};
+        const search=(...faces)=>scan(new World([floor,...faces]),params).length;
+        const probe=radius=>trace(new World([floor,narrow]),new V(-4,0,0),
+          new V(1,0,0),{...params,radius}).kind;
+        return {short:search(wall),stairs:search(stairs),tall:search(wall,tall),
+          longCap:search(wall,cap),point:probe(0),wide:probe(.25)};
+    }""")
+    print("Synthetic geometry", checks)
+    assert checks["short"] > 0 and checks["stairs"] == checks["tall"] == checks["longCap"] == 0
+    assert checks["point"] != "Blocked" and checks["wide"] == "Blocked"
+    assert page.locator("#trial, #shrine").count() == 0
+    assert page.evaluate("""async () => {
+        const {decode}=await import('/phb.js');
+        const {World,trace}=await import('/physics.js');
+        const {Vector3:V}=await import('/three.js');
+        const map=(await (await fetch('/maps')).json()).find(m=>m.name==='b_loc100 · P307');
+        const world=new World(await Promise.all(map.files.map(async f=>
+          [f.layer,decode(await (await fetch(f.url)).arrayBuffer())])));
+        const ground=world.segment(new V(19.01,10.2,-497.574),new V(19.01,9.8,-497.574));
+        return trace(world,ground.point,new V(Math.sqrt(3)/2,0,-.5),{height:4.45,range:9}).kind;
+    }""") == "Slope contact"
+    if len(sys.argv)>1:
+        page.screenshot(path=sys.argv[1])
+    page.get_by_role("button", name="Reload map").click()
+    for selector in ["#near", "#scan"]:
+        page.click(selector)
+        page.wait_for_function("document.querySelector('#status').textContent.includes('unverified')")
+        print(page.locator("#status").inner_text())
+        assert page.locator("#arcHint").inner_text().split()[0] == page.locator("#status").inner_text().split()[0]
+    # Locate a real rendered cyan segment rather than relying on fixed coordinates.
+    from io import BytesIO
+    from PIL import Image
+    image = Image.open(BytesIO(page.locator("canvas").screenshot())).convert("RGB")
+    pixel = next((x,y) for y in range(90,image.height-100) for x in range(10,image.width-10)
+                 if image.getpixel((x,y)) == (37,237,255))
+    page.mouse.click(*pixel)
+    assert page.locator("#report").inner_text().startswith("Jump #")
+    page.click("#clear")
+    page.uncheck("#arcs")
+    page.mouse.click(*pixel)
+    assert not page.locator("#report").inner_text().startswith("Jump #")
+    page.check("#arcs")
+    page.locator("#results button").first.click()
+    assert page.locator("#report").inner_text().startswith("Jump #1 ·")
+    print(page.locator("#report").inner_text())
+    page.fill("#height","4.25")
+    assert page.locator("#export").is_disabled()
+    page.select_option("#maps",label="b_loc100 · P306")
+    page.wait_for_function("document.querySelector('#stats').textContent.includes('18,444')")
+    result = page.evaluate("""async () => {
+        const {decode} = await import('/phb.js');
+        const {World, trace, scan} = await import('/physics.js');
+        const {Vector3:V} = await import('/three.js');
+        const map = (await (await fetch('/maps')).json()).find(m=>m.name==='b_loc100 · P306');
+        const world = new World(await Promise.all(map.files.map(async f=>
+          [f.layer,decode(await (await fetch(f.url)).arrayBuffer())])));
+        const start = new V(-119.22577616457,-13.62888278486,-662.73752140036);
+        const dir = new V(.777310218546,0,.629117496295);
+        const settings = {height:4.45,range:9,radius:.25};
+        const point = trace(world,start,dir,{...settings,radius:0});
+        const body = trace(world,start,dir,settings);
+        const runs = scan(world,settings);
+        return {point:point.kind,id:point.contact?.face.id,body:body.kind,count:runs.length,
+          repeated:runs.some(r=>r.start.distanceTo(start)<.01 && r.direction.dot(dir)>.999),
+          uphill:runs.some(r=>r.kind==='Slope contact' &&
+            r.contact.face.normal.y*r.contact.face.normal.dot(r.direction)<=0)};
+    }""")
+    print("P306", result)
+    assert result["point"] == result["body"] == "Blocked" and result["id"] == 8770
+    assert 0 < result["count"] < 1724 and not result["repeated"] and not result["uphill"]
+    page.select_option("#maps",label="b_loc100 · P307")
+    page.wait_for_function("document.querySelector('#stats').textContent.includes('P307')")
+    assert not errors, errors
+    browser.close()

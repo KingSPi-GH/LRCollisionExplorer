@@ -1,0 +1,69 @@
+# LR Collision Explorer
+
+## Preparing map data
+
+Use **Nova Chrysalia** to decompile the map data from this folder in your Steam library:
+
+`steamapps\common\LIGHTNING RETURNS FINAL FANTASY XIII\weiss_data\scene\lay`
+
+The explorer reads extracted `.phb` files, not the original game archives.
+
+## Starting the explorer
+
+Install Python 3.10+ and use a WebGL browser. Drag the extracted map folder
+onto `Start.cmd` or pass its path in PowerShell:
+
+```powershell
+.\Start.cmd "C:\path\to\wpk_dumps"
+```
+
+There is no default map folder. The explorer searches the supplied folder and
+its subfolders. Running `Start.cmd` without a path displays setup instructions.
+The server is local to 127.0.0.1:8731; close it with Ctrl+C. No game files are changed.
+Restart to refresh the catalog. Three.js r160 and OrbitControls are bundled
+under the MIT license in THREE-LICENSE.txt.
+
+## Inspecting a map
+
+Use **Reload map** to frame the current map's floor again without losing
+search results. White is launch, pink is the heading reference at level range,
+and purple ends at first contact. The overlay shows through surfaces. Rotate
+or enable wireframe to inspect depth.
+
+For your own route, click **Pick launch → aim**, then two points on visible
+geometry. The second point measures separation and defines direction, not
+speed or range. Native coordinates are Y-up; Noesis multiplies them by 100.
+Triangle numbers are zero-based per layer. Layer names are interpretations.
+
+## Interpreting scans
+
+Local search uses the orbit target, not the camera. Double-click a surface
+to move the target. Search samples both sides of steep triangles, looks down
+for an `f` or `i` launch, and tests a low straight path against `c` and `w`
+walls only. Stairs can obstruct flight but never count as the barrier.
+The search follows joined wall triangles uphill and across flat caps in the
+vertical plane of travel. The arc must clear and pass the local crest.
+All candidates on the active map appear as cyan arcs, including results
+beyond the first page. Click an arc to highlight it and inspect its number
+and coordinates in Jump Envelope without moving the camera. Clicking a list
+entry also moves the camera. **Clear** removes the highlight; **Show jumps
+on map** toggles the background arcs. After a batch search, switch maps to
+see each map's results. CSV exports all results.
+
+The test samples a rounded footprint along `y = y0 + 4h t(1−t)` until first
+contact or return to launch height. The trial radius of 0.25 uses five paths
+across a width of 0.50. End coordinates describe the centre path at contact;
+the face can be touched by a side probe. “Open at range” is not proof of a
+landing or escape. “Slope contact” requires a descending jump and a surface
+falling away in the travel direction. It does not guarantee a slide. This is
+not a full capsule simulation: narrow features between samples, upper-body
+clearance, jump timing, frame rate, glide and progression flags remain untested.
+
+Optional regression test: with Edge, Python Playwright, Pillow, and the default
+server running, run `py -3 smoke.py`.
+
+## Credits
+
+Thanks to **Joschka** from the [FFXIII modding community](https://discord.gg/SVTXMX4EV)
+for creating the original Noesis PHB plugin (`fmt_phb.py`). His work on the
+PHB format served as the reference for this explorer’s standalone JavaScript parser.

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LR · Collision Explorer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./three.js"}}</script>
+<main>
+  <div id="view"></div>
+  <header><b>LR</b> Collision Explorer <small id="stats"></small></header>
+  <div id="hud">Loading collision data…</div>
+  <footer>Drag orbit &nbsp; / &nbsp; Right drag pan &nbsp; / &nbsp; Wheel zoom &nbsp; / &nbsp; Double-click focus</footer>
+</main>
+<aside>
+  <section>
+    <h2>01 &nbsp; Map</h2>
+    <select id="maps" aria-label="Map"></select>
+    <div class="row"><button id="fit">Reload map</button></div>
+    <div id="layers"></div>
+    <label><input type="checkbox" id="wire"> Wireframe</label>
+    <small>Visibility only. Hidden layers still collide.</small>
+  </section>
+  <section>
+    <h2>02 &nbsp; Jump envelope</h2>
+    <div class="row">
+      <label>Peak rise<input id="height" type="number" min=".1" max="50" step=".01" value="4.45"></label>
+      <label>Level range<input id="range" type="number" min=".1" max="80" step=".01" value="9.00"></label>
+    </div>
+    <label>Body radius<input id="radius" type="number" min="0" max="2" step=".01" value="0.25"></label>
+    <small>Trial values · PHB units · 0 radius tests a point</small>
+    <div class="row"><button id="pick" class="accent">Pick launch → aim</button><button id="clear">Clear</button></div>
+    <div id="report">Choose two surfaces to measure and test a heading.</div>
+  </section>
+  <section>
+    <h2>03 &nbsp; Jump Search</h2>
+    <div class="row"><button id="near">Within 20 u</button><button id="scan">Whole map</button></div>
+    <div class="row"><button id="batch">Scan all maps</button><button id="export" disabled>CSV ↓</button></div>
+    <label><input type="checkbox" id="arcs" checked> Show jumps on map</label>
+    <small id="arcHint" hidden></small>
+    <small id="status" role="status">Searches from floor and stair layers.</small>
+    <div id="results"></div>
+  </section>
+</aside>
+<script type="module" src="app.js"></script>
+</html>

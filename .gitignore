@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+
+# Local game archives, extracted map data and scan exports
+wpk_dumps/
+*.wpk
+*.phb
+*.fab
+*.pab
+*.fbx
+lr-candidates*.csv
