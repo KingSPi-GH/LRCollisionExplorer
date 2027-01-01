@@ -15,6 +15,25 @@ const canvas=renderer.domElement;
 $('view').append(canvas);
 const controls=new OrbitControls(camera,canvas);
 controls.zoomToCursor=true;
+// OrbitControls scales each wheel step by the remaining orbit distance.
+// Keep moving along the cursor ray when the pivot gets close instead of
+// converging on it. Keep native OrbitControls for dragging and touch.
+canvas.addEventListener('wheel',event=>{
+  if(!controls.enabled || !controls.enableZoom || !event.deltaY)return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const rect=canvas.getBoundingClientRect();
+  const units=event.deltaMode===1?32:event.deltaMode===2?rect.height:1;
+  const ticks=T.MathUtils.clamp(event.deltaY*units/100,-4,4);
+  const distance=controls.getDistance();
+  const step=Math.max(distance,2.5)*Math.expm1(ticks*.12);
+  const direction=new V(2*(event.clientX-rect.left)/rect.width-1,
+    1-2*(event.clientY-rect.top)/rect.height,.5).unproject(camera).sub(camera.position).normalize();
+  const forward=camera.getWorldDirection(new V());
+  camera.position.addScaledVector(direction,-step);
+  controls.target.copy(camera.position).addScaledVector(forward,Math.max(.25,distance+step));
+  controls.update();
+},{capture:true,passive:false});
 const light=new T.DirectionalLight(0xffffff,2.2);
 light.position.set(-4,9,3);
 const meshes=new T.Group(), arcs=new T.Group(), overlay=new T.Group();
