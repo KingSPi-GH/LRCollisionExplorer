@@ -211,6 +211,35 @@ export function trace(world,start,direction,{height,range,radius=.25}) {
     }
     points.push(p);
   }
+  // The envelope returns to launch height at max range. Keep the same
+  // parabola falling forward only when that descent actually reaches ground.
+  const envelope=points.length;
+  for(let i=1;points.at(-1).y>start.y-40 && i<=steps*4;i++){
+    const t=1+i/steps;
+    const p=start.clone().addScaledVector(direction,range*t);
+    p.y+=4*height*t*(1-t);
+    const from=points.at(-1);
+    let contact=null, nearest=Infinity;
+    for(const offset of offsets){
+      const a=from.clone().add(offset);
+      const hit=world.segment(a,p.clone().add(offset));
+      if(!hit)continue;
+      const distance=hit.point.distanceToSquared(a);
+      if(distance<nearest){
+        contact={...hit,center:hit.point.clone().sub(offset)};
+        nearest=distance;
+      }
+    }
+    if(contact){
+      if(walkableFloor(contact.face)){
+        points.push(contact.center);
+        return {start,direction,points,kind:'Open at range',contact};
+      }
+      break;
+    }
+    points.push(p);
+  }
+  points.length=envelope;
   return {start,direction,points,kind:'Open at range',contact:null};
 }
 
@@ -320,6 +349,16 @@ export function scan(world,settings,center=null) {
   return found;
 }
 
+const walkableFloor=face=>['f','i'].includes(face.layer) && Math.abs(face.normal.y)>=.65;
+
+// Open jumps continue past max range and finish on the first landing surface.
+export function landing(world,run) {
+  if(run.kind!=='Open at range')return null;
+  if(run.contact && walkableFloor(run.contact.face))return run.contact.point;
+  const tip=run.points.at(-1);
+  return world.segment(tip.clone().setY(tip.y+.26),tip.clone().setY(tip.y-.26),walkableFloor)?.point ?? null;
+}
+
 // Build connected walking regions once per scan. Nodes sharing a floor
 // triangle can walk a straight line on it unless collision cuts across it.
 // Also project onto overlapping floors within one small step (e.g. a mound).
@@ -356,12 +395,8 @@ function classifyWalks(world,runs,radius) {
   for(const run of runs){
     let end=run.slideEnd ?? (run.kind==='Surface contact' && groups.has(run.contact.face)
       ? run.contact.point : null);
-    // Open jumps finish in the air. Use the first walkable floor under that point.
-    if(!end && run.kind==='Open at range'){
-      const tip=run.points.at(-1);
-      end=world.segment(tip.clone().setY(tip.y+.26),tip.clone().setY(tip.y-40),
-        face=>groups.has(face))?.point ?? null;
-    }
+    // Open jumps finish on the landing at the end of the continued arc.
+    if(!end && run.kind==='Open at range')end=landing(world,run);
     if(end)endpoints.push({run,from:add(run.start),to:add(end)});
   }
   if(!endpoints.length)return;

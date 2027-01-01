@@ -79,7 +79,10 @@ The test samples a rounded footprint along `y = y0 + 4h t(1−t)` until first
 contact or return to launch height. The trial radius of 0.25 uses five paths
 across a width of 0.50. End coordinates describe the centre path at contact;
 the face can be touched by a side probe. “Open at range” is not proof of a
-landing or escape.
+landing or escape. When an open jump clears its range still in the air and
+the continued fall reaches walkable ground, the same parabola keeps falling
+forward until that landing. If the descent never meets ground, the arc stops
+at max range.
 
 “Slope contact” requires a descending jump and a downhill exit. The explorer
 checks the forward direction, the initial slope's steepest descent, and a

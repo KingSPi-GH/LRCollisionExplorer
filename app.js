@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {OrbitControls} from './OrbitControls.js';
 import {decode} from './phb.js';
-import {World,trace,scan} from './physics.js';
+import {World,trace,scan,landing} from './physics.js';
 
 const $=id=>document.getElementById(id);
 const V=T.Vector3, fmt=p=>p.toArray().map(x=>x.toFixed(3)).join('  ');
@@ -75,7 +75,7 @@ function focus(p,offset){
   render();
 }
 function focusBehind(run){
-  const start=run.start, end=run.points.at(-1);
+  const start=run.start, end=run.land??run.points.at(-1);
   const dir=run.direction.clone().setY(0);
   if(dir.lengthSq()<1e-8)dir.set(0,0,1);
   else dir.normalize();
@@ -174,7 +174,9 @@ function plot(){
     render();return;
   }
   const run=trace(world,launch,direction.normalize(),settings());
-  const end=run.points.at(-1);
+  const land=landing(world,run);
+  const end=land??run.points.at(-1);
+  run.land=land;
   const color=run.kind==='Blocked'?0xff4030:0x5937ff;
   const path=new T.CatmullRomCurve3(run.points);
   const line=new T.Mesh(new T.TubeGeometry(path,80,.033,6),new T.MeshBasicMaterial({color,depthTest:false}));
@@ -310,7 +312,7 @@ async function selectResult(result,zoom,behind=false){
   aim=launch.clone().addScaledVector(run.direction,settings().range);
   if(zoom){
     if(behind)focusBehind(run);
-    else focus(launch.clone().lerp(run.points.at(-1),.5),new V(-run.direction.z,.65,run.direction.x).multiplyScalar(settings().range));
+    else focus(launch.clone().lerp(run.land??run.points.at(-1),.5),new V(-run.direction.z,.65,run.direction.x).multiplyScalar(settings().range));
   }
   plot();
 }
@@ -362,9 +364,12 @@ async function search(scope){
       if(token!==job)return;
       const runs=scan(data.world,params,scope==='near'?center:null);
       for(const run of runs){
+        const land=landing(data.world,run);
+        const tip=land??run.points.at(-1);
         const path=new Float32Array(run.points.length*3);
         run.points.forEach((p,i)=>p.toArray(path,i*3));
-        run.points=[run.points.at(-1)];
+        run.land=land;
+        run.points=[tip];
         allResults.push({index,run,path,number:allResults.length+1});
       }
     }catch(error){failed++;console.warn(maps[index],error)}
@@ -382,7 +387,7 @@ for(const id of ['near','scan','batch']) $(id).onclick=()=>{
 $('export').onclick=()=>{
   const rows=['map,status,height,range,radius,startX,startY,startZ,endX,endY,endZ,layer,triangle,slideExit,walkingRouteFound'];
   for(const {index,run} of results)rows.push([maps[index].name,run.kind,settings().height,settings().range,settings().radius,
-    ...run.start.toArray(),...run.points.at(-1).toArray(),run.contact?.face.layer,run.contact?.face.id,run.slide,!!run.walkable].join(','));
+    ...run.start.toArray(),...(run.land??run.points.at(-1)).toArray(),run.contact?.face.layer,run.contact?.face.id,run.slide,!!run.walkable].join(','));
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([rows.join('\r\n')],{type:'text/csv'}));
   a.download='lr-candidates.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);

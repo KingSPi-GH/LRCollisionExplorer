@@ -77,8 +77,14 @@ with sync_playwright() as pw:
     assert page.is_checked("#hideWalkable")
     page.uncheck("#hideWalkable")
     for selector in ["#near", "#scan"]:
+        previous = page.locator("#status").inner_text()
         page.click(selector)
-        page.wait_for_function("document.querySelector('#status').textContent.includes('unverified')")
+        page.wait_for_function(
+            """previous => {
+              const text = document.querySelector('#status').textContent;
+              return text !== previous && text.includes('unverified') && !text.includes('Scanning');
+            }""",
+            arg=previous)
         print(page.locator("#status").inner_text())
         assert page.locator("#arcHint").inner_text().split()[0] == page.locator("#status").inner_text().split()[0]
     # Run the actual whole-map search without seeding the reference position.
@@ -193,6 +199,41 @@ with sync_playwright() as pw:
     }""")
     print("P240 slope jump", slope)
     assert slope == {"kind": "Surface contact", "face": 1162, "walkable": True}
+    landing = page.evaluate("""async () => {
+        const {decode}=await import('/phb.js');
+        const {World,scan,landing}=await import('/physics.js');
+        const {Vector3:V}=await import('/three.js');
+        const map=(await (await fetch('/maps')).json()).find(m=>m.name.includes('P008'));
+        const world=new World(await Promise.all(map.files.map(async f=>
+          [f.layer,decode(await (await fetch(f.url)).arrayBuffer())])));
+        const start=new V(-100.444,7.540,330.466);
+        const run=scan(world,{height:4.45,range:9,radius:.25,advanced:true})
+          .find(r=>r.start.distanceTo(start)<.01);
+        const land=landing(world,run);
+        const tip=run.points.at(-1);
+        return {kind:run.kind,tipY:+tip.y.toFixed(3),
+          land:land&&[+(land.x.toFixed(3)),+(land.y.toFixed(3)),+(land.z.toFixed(3))],
+          airborne:run.points.some(p=>Math.abs(p.y-7.54)<.02 && p.distanceTo(start)>8)};
+    }""")
+    print("P008 landing", landing)
+    assert landing["kind"] == "Open at range" and landing["airborne"]
+    assert landing["land"] and landing["tipY"] == landing["land"][1]
+    assert landing["land"][1] < 7.54
+    voidJump = page.evaluate("""async () => {
+        const {decode}=await import('/phb.js');
+        const {World,trace}=await import('/physics.js');
+        const {Vector3:V}=await import('/three.js');
+        const map=(await (await fetch('/maps')).json()).find(m=>m.name.includes('P307'));
+        const world=new World(await Promise.all(map.files.map(async f=>
+          [f.layer,decode(await (await fetch(f.url)).arrayBuffer())])));
+        const start=new V(-24.496,0.939,-411.770);
+        const dir=new V(-32.653,0.939,-415.574).sub(start).setY(0).normalize();
+        const run=trace(world,start,dir,{height:4.45,range:9,radius:.25});
+        const tip=run.points.at(-1);
+        return {kind:run.kind,tip:[+(tip.x.toFixed(3)),+(tip.y.toFixed(3)),+(tip.z.toFixed(3))]};
+    }""")
+    print("P307 void jump", voidJump)
+    assert voidJump == {"kind": "Open at range", "tip": [-32.653, 0.939, -415.574]}
     page.select_option("#maps",label="b_loc100 · P307 · Dead Dunes - Ruffian")
     page.wait_for_function("document.querySelector('#stats').textContent.includes('P307')")
     page.locator("canvas").click()
