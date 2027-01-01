@@ -28,12 +28,12 @@ input {accent-color:#76e4d6;vertical-align:middle}
 #results button {margin-top:6px;text-align:left;font-size:12px}
 #results button[aria-pressed=true] {border-color:#76e4d6;background:#193e43}
 #arcHint[hidden] {display:none}
-#search {position:absolute;inset:0;z-index:5;display:flex;justify-content:center;align-items:flex-start;padding:12vh 16px 16px;background:#10151b99}
-#search[hidden] {display:none}
-#searchPanel {width:min(420px,100%);max-height:70vh;display:flex;flex-direction:column;background:#151c24;border:1px solid #34414c;border-radius:8px;padding:12px}
-#mapQuery {width:100%}
-#mapHits {overflow:auto;margin-top:8px;min-height:0}
-#mapHits button {width:100%;margin-top:6px;text-align:left;font-size:12px}
-#mapHits button[aria-selected=true] {border-color:#76e4d6;background:#193e43}
-#mapHits small {margin-top:10px}
+#search,#jumpSearch {position:absolute;inset:0;z-index:5;display:flex;justify-content:center;align-items:flex-start;padding:12vh 16px 16px;background:#10151b99}
+#search[hidden],#jumpSearch[hidden] {display:none}
+.searchPanel {width:min(420px,100%);max-height:70vh;display:flex;flex-direction:column;background:#151c24;border:1px solid #34414c;border-radius:8px;padding:12px}
+#mapQuery,#jumpQuery {width:100%}
+.searchHits {overflow:auto;margin-top:8px;min-height:0}
+.searchHits button {width:100%;margin-top:6px;text-align:left;font-size:12px}
+.searchHits button[aria-selected=true] {border-color:#76e4d6;background:#193e43}
+.searchHits small {margin-top:10px}
 @media(max-width:760px){body{display:block;overflow:auto}main{height:60vh}aside{width:100%}footer{display:none}#hud{bottom:10px}}

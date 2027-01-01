@@ -55,6 +55,7 @@ let maps=[],current,world,results=[],mode='',launch,aim,job=0;
 let selected=null, batchResults=false;
 let allResults=[], scanSummary='';
 let searchHits=[], searchIndex=0;
+let jumpHits=[], jumpIndex=0;
 const settings=()=>({
   height:+$('height').value,range:+$('range').value,radius:$('radius').valueAsNumber,
   advanced:$('advanced').checked
@@ -72,6 +73,16 @@ function focus(p,offset){
   camera.position.copy(p).add(offset);
   controls.update();
   render();
+}
+function focusBehind(run){
+  const start=run.start, end=run.points.at(-1);
+  const dir=run.direction.clone().setY(0);
+  if(dir.lengthSq()<1e-8)dir.set(0,0,1);
+  else dir.normalize();
+  const span=Math.max(start.distanceTo(end),settings().range,4);
+  const target=start.clone().lerp(end,.55);
+  const cam=start.clone().addScaledVector(dir,-Math.max(5,span*.7)).add(new V(0,Math.max(1.8,span*.25),0));
+  focus(target,cam.sub(target));
 }
 function fit(){
   const box=(meshes.children.find(m=>m.name==='f')||meshes.children[0]).geometry.boundingBox;
@@ -288,7 +299,7 @@ function pickArc(event){
   }
   return best;
 }
-async function selectResult(result,zoom){
+async function selectResult(result,zoom,behind=false){
   const {index,run,number}=result;
   if(index!==current && !await show(index,true))return;
   reset();
@@ -297,7 +308,10 @@ async function selectResult(result,zoom){
   $(`jump-${number}`)?.setAttribute('aria-pressed','true');
   launch=run.start;
   aim=launch.clone().addScaledVector(run.direction,settings().range);
-  if(zoom)focus(launch.clone().lerp(run.points.at(-1),.5),new V(-run.direction.z,.65,run.direction.x).multiplyScalar(settings().range));
+  if(zoom){
+    if(behind)focusBehind(run);
+    else focus(launch.clone().lerp(run.points.at(-1),.5),new V(-run.direction.z,.65,run.direction.x).multiplyScalar(settings().range));
+  }
   plot();
 }
 
@@ -440,6 +454,77 @@ function typingTarget(target){
   const tag=target.tagName;
   return tag==='INPUT' || tag==='TEXTAREA' || tag==='SELECT';
 }
+function jumpSearchOpen(){return !$('jumpSearch').hidden}
+function closeJumpSearch(){
+  $('jumpSearch').hidden=true;
+  $('jumpQuery').value='';
+  $('jumpHits').replaceChildren();
+  jumpHits=[];jumpIndex=0;
+}
+function renderJumpSearch(){
+  const query=$('jumpQuery').value.trim().replace(/^#/,'');
+  jumpHits=allResults.filter(result=>!query || String(result.number).startsWith(query));
+  jumpHits.sort((a,b)=>{
+    const ae=String(a.number)===query, be=String(b.number)===query;
+    if(query && ae!==be)return ae?-1:1;
+    return a.number-b.number;
+  });
+  if(!jumpHits.length)jumpIndex=0;
+  else if(jumpIndex>=jumpHits.length)jumpIndex=jumpHits.length-1;
+  const hits=$('jumpHits');
+  hits.replaceChildren();
+  if(!allResults.length){
+    const empty=document.createElement('small');
+    empty.textContent='No jumps found. Run a jump search first.';
+    hits.append(empty);
+    $('jumpQuery').removeAttribute('aria-activedescendant');
+    return;
+  }
+  if(!jumpHits.length){
+    const empty=document.createElement('small');
+    empty.textContent='No matching jumps';
+    hits.append(empty);
+    $('jumpQuery').removeAttribute('aria-activedescendant');
+    return;
+  }
+  jumpHits.forEach((result,i)=>{
+    const {index,run,number}=result;
+    const button=document.createElement('button');
+    button.type='button';
+    button.id=`jumpHit-${i}`;
+    button.setAttribute('role','option');
+    button.setAttribute('aria-selected',i===jumpIndex);
+    button.textContent=`#${number} · ${mapLabel(maps[index])} / ${run.kind}${run.walkable?' · Walkable':''}`;
+    button.onclick=()=>chooseJumpSearch(i);
+    hits.append(button);
+  });
+  const active=$(`jumpHit-${jumpIndex}`);
+  $('jumpQuery').setAttribute('aria-activedescendant',active.id);
+  active.scrollIntoView({block:'nearest'});
+}
+function moveJumpSearch(step){
+  if(!jumpHits.length)return;
+  jumpIndex=(jumpIndex+step+jumpHits.length)%jumpHits.length;
+  renderJumpSearch();
+}
+function openJumpSearch(){
+  $('jumpSearch').hidden=false;
+  $('jumpQuery').value='';
+  jumpIndex=Math.max(0,allResults.findIndex(result=>result===selected));
+  renderJumpSearch();
+  $('jumpQuery').focus();
+}
+async function chooseJumpSearch(index=jumpIndex){
+  const result=jumpHits[index];
+  if(!result)return;
+  closeJumpSearch();
+  canvas.focus();
+  if($('hideWalkable').checked && result.run.walkable){
+    $('hideWalkable').checked=false;
+    displayResults();
+  }
+  await selectResult(result,true,true);
+}
 try{
   maps=await (await get('/maps')).json();
   if(!maps.length)throw Error('No PHB groups found. Start with a map directory.');
@@ -456,9 +541,21 @@ try{
     else if(event.key==='Enter'){event.preventDefault();chooseSearch().catch(error)}
     else if(event.key==='Escape'){event.preventDefault();closeSearch()}
   };
+  $('jumpQuery').oninput=()=>{jumpIndex=0;renderJumpSearch()};
+  $('jumpSearch').onclick=event=>{if(event.target===$('jumpSearch'))closeJumpSearch()};
+  $('jumpQuery').onkeydown=event=>{
+    if(event.key==='ArrowDown'){event.preventDefault();moveJumpSearch(1)}
+    else if(event.key==='ArrowUp'){event.preventDefault();moveJumpSearch(-1)}
+    else if(event.key==='Enter'){event.preventDefault();chooseJumpSearch().catch(error)}
+    else if(event.key==='Escape'){event.preventDefault();closeJumpSearch()}
+  };
   document.addEventListener('keydown',event=>{
-    if(searchOpen()){
-      if(event.key==='Escape'){event.preventDefault();closeSearch()}
+    if(searchOpen() || jumpSearchOpen()){
+      if(event.key==='Escape'){
+        event.preventDefault();
+        if(searchOpen())closeSearch();
+        else closeJumpSearch();
+      }
       return;
     }
     if(event.altKey || event.ctrlKey || event.metaKey)return;
@@ -466,6 +563,12 @@ try{
       if(typingTarget(event.target))return;
       event.preventDefault();
       openSearch();
+      return;
+    }
+    if(event.key==='j' || event.key==='J'){
+      if(typingTarget(event.target))return;
+      event.preventDefault();
+      openJumpSearch();
       return;
     }
     if(event.key!=='PageUp' && event.key!=='PageDown')return;

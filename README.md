@@ -30,6 +30,8 @@ search results. **Page Down** and **Page Up** move to the next or previous
 map in the dropdown. Known locations such as Dead Dunes - Ruffian appear
 beside the map codename. Press **F** to search by codename or location.
 Up and Down move through matches, Enter opens the highlighted map, and Esc cancels.
+Press **J** to search the current jump results by ID. Enter selects the
+highlighted jump and places the camera behind the launch, facing the destination.
 White is launch, pink is the heading reference at level range,
 and purple ends at first contact. The overlay shows through surfaces. Rotate
 or enable wireframe to inspect depth.
@@ -65,7 +67,10 @@ see each map's results. CSV exports all results that pass the current filter.
 from the arcs, list and CSV. Toggle it without rescanning; jump numbers stay
 the same. The search connects sampled floor and stair surfaces across the
 map, including overlaps within 0.26 units of elevation, and checks for walls
-along each connection. It uses the predicted exit for slides onto floors.
+along each connection. A wall beside the path does not split a walkable
+surface; the route is blocked only when the centre line hits a wall or both
+sides are closed. It uses the predicted exit for slides onto floors.
+Open-at-range jumps use the first walkable floor under the end point.
 Open edges and jumps without a known walking destination remain visible.
 This is a geometry estimate: narrow paths may be missed and progression
 gates or other game state can make a detected route unusable.

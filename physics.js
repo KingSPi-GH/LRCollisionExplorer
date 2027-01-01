@@ -354,8 +354,14 @@ function classifyWalks(world,runs,radius) {
   }
   const endpoints=[];
   for(const run of runs){
-    const end=run.slideEnd ?? (run.kind==='Surface contact' && groups.has(run.contact.face)
+    let end=run.slideEnd ?? (run.kind==='Surface contact' && groups.has(run.contact.face)
       ? run.contact.point : null);
+    // Open jumps finish in the air. Use the first walkable floor under that point.
+    if(!end && run.kind==='Open at range'){
+      const tip=run.points.at(-1);
+      end=world.segment(tip.clone().setY(tip.y+.26),tip.clone().setY(tip.y-40),
+        face=>groups.has(face))?.point ?? null;
+    }
     if(end)endpoints.push({run,from:add(run.start),to:add(end)});
   }
   if(!endpoints.length)return;
@@ -367,16 +373,21 @@ function classifyWalks(world,runs,radius) {
       for(let i=0;i<count;i++)add(p.clone().lerp(q,(i+.5)/count));
     }
   }
-  function clear(a,b){
-    const side=b.clone().sub(a).setY(0).normalize();
-    const offsets=radius?[0,radius,-radius]:[0];
-    for(const offset of offsets){
-      for(const height of [.27,.9,1.65]){
-        const shift=new V(-side.z*offset,height,side.x*offset);
-        if(world.segment(a.clone().add(shift),b.clone().add(shift),wall))return false;
-      }
+  function hits(a,b,offset){
+    const side=b.clone().sub(a).setY(0);
+    if(side.lengthSq()<1e-10)return false;
+    side.normalize();
+    for(const height of [.27,.9,1.65]){
+      const shift=new V(-side.z*offset,height,side.x*offset);
+      if(world.segment(a.clone().add(shift),b.clone().add(shift),wall))return true;
     }
-    return true;
+    return false;
+  }
+  function clear(a,b){
+    if(hits(a,b,0))return false;
+    if(!radius)return true;
+    // A wall beside the path can clip one side probe without closing the walk.
+    return !(hits(a,b,radius) && hits(a,b,-radius));
   }
   for(const group of groups.values()){
     for(let i=1;i<group.length;i++){

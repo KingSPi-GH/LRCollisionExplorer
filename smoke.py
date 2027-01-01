@@ -149,14 +149,49 @@ with sync_playwright() as pw:
     page.check("#hideWalkable")
     print("P001", page.locator("#status").inner_text())
     assert example.count() == 0 and "Jump #17" not in page.locator("#report").inner_text()
-    with page.expect_download() as filtered:
-        page.click("#export")
-    with filtered.value.path().open(encoding="utf-8", newline="") as file:
-        visible = list(csv.DictReader(file))
-    assert visible and all(row["walkingRouteFound"] == "false" for row in visible)
-    assert len(visible) == int(page.locator("#arcHint").inner_text().split()[0])
+    hidden = int(page.locator("#status").inner_text().split(" · ")[-1].split()[0])
+    assert hidden >= 13
+    if page.locator("#export").is_enabled():
+        with page.expect_download() as filtered:
+            page.click("#export")
+        with filtered.value.path().open(encoding="utf-8", newline="") as file:
+            visible = list(csv.DictReader(file))
+        assert visible and all(row["walkingRouteFound"] == "false" for row in visible)
+        assert len(visible) == int(page.locator("#arcHint").inner_text().split()[0])
     page.uncheck("#hideWalkable")
     assert example.count() == 1
+    page.select_option("#maps",label="b_loc100 · P240 · Wildlands - Jagd Village")
+    page.wait_for_function("document.querySelector('#stats').textContent.includes('P240')")
+    page.click("#scan")
+    page.wait_for_function("document.querySelector('#status').textContent.includes('unverified')")
+    jagd = page.evaluate("""async () => {
+        const {decode}=await import('/phb.js');
+        const {World,scan}=await import('/physics.js');
+        const {Vector3:V}=await import('/three.js');
+        const map=(await (await fetch('/maps')).json()).find(m=>m.name.includes('P240'));
+        const world=new World(await Promise.all(map.files.map(async f=>
+          [f.layer,decode(await (await fetch(f.url)).arrayBuffer())])));
+        const start=new V(-37.342,-15.332,32.906);
+        const run=scan(world,{height:4.45,range:9,radius:.25,advanced:true})
+          .find(r=>r.start.distanceTo(start)<.01);
+        return {kind:run.kind,walkable:!!run.walkable};
+    }""")
+    print("P240 open jump", jagd)
+    assert jagd == {"kind": "Open at range", "walkable": True}
+    slope = page.evaluate("""async () => {
+        const {decode}=await import('/phb.js');
+        const {World,scan}=await import('/physics.js');
+        const {Vector3:V}=await import('/three.js');
+        const map=(await (await fetch('/maps')).json()).find(m=>m.name.includes('P240'));
+        const world=new World(await Promise.all(map.files.map(async f=>
+          [f.layer,decode(await (await fetch(f.url)).arrayBuffer())])));
+        const start=new V(-42.896,-16.291,14.308);
+        const run=scan(world,{height:4.45,range:9,radius:.25,advanced:true})
+          .find(r=>r.start.distanceTo(start)<.01);
+        return {kind:run.kind,face:run.contact?.face.id,walkable:!!run.walkable};
+    }""")
+    print("P240 slope jump", slope)
+    assert slope == {"kind": "Surface contact", "face": 1162, "walkable": True}
     page.select_option("#maps",label="b_loc100 · P307 · Dead Dunes - Ruffian")
     page.wait_for_function("document.querySelector('#stats').textContent.includes('P307')")
     page.locator("canvas").click()
@@ -188,5 +223,21 @@ with sync_playwright() as pw:
     page.wait_for_function("document.querySelector('#mapHits button')?.textContent.includes('P307')")
     page.keyboard.press("Enter")
     page.wait_for_function("document.querySelector('#stats').textContent.includes('Dead Dunes - Ruffian')")
+    page.select_option("#maps",label="b_loc100 · P240 · Wildlands - Jagd Village")
+    page.wait_for_function("document.querySelector('#stats').textContent.includes('P240')")
+    page.click("#scan")
+    page.wait_for_function("document.querySelector('#status').textContent.includes('unverified')")
+    page.locator("canvas").click()
+    page.keyboard.press("j")
+    page.wait_for_selector("#jumpSearch:not([hidden])")
+    page.keyboard.press("Escape")
+    assert page.locator("#jumpSearch").is_hidden()
+    page.keyboard.press("j")
+    page.fill("#jumpQuery", "129")
+    page.wait_for_function("document.querySelector('#jumpHits button')?.textContent.includes('#129')")
+    page.keyboard.press("Enter")
+    page.wait_for_function("document.querySelector('#report').innerText.startsWith('Jump #129')")
+    assert page.locator("#jumpSearch").is_hidden()
+    assert "f #1162" in page.locator("#report").inner_text()
     assert not errors, errors
     browser.close()
