@@ -159,5 +159,13 @@ with sync_playwright() as pw:
     assert example.count() == 1
     page.select_option("#maps",label="b_loc100 · P307")
     page.wait_for_function("document.querySelector('#stats').textContent.includes('P307')")
+    page.locator("canvas").click()
+    page.keyboard.press("PageDown")
+    page.wait_for_function("document.querySelector('#stats').textContent.includes('P308')")
+    page.keyboard.press("PageUp")
+    page.wait_for_function("document.querySelector('#stats').textContent.includes('P307')")
+    page.locator("#height").focus()
+    page.keyboard.press("PageDown")
+    assert "P307" in page.locator("#stats").inner_text()
     assert not errors, errors
     browser.close()

@@ -379,6 +379,16 @@ try{
     const option=new Option(map.name,i);option.title=map.folder;$('maps').add(option);
   });
   $('maps').onchange=()=>show(+$('maps').value,batchResults && !!scanSummary).catch(error);
+  document.addEventListener('keydown',event=>{
+    if(event.key!=='PageUp' && event.key!=='PageDown')return;
+    if(event.altKey || event.ctrlKey || event.metaKey)return;
+    const tag=event.target.tagName;
+    if(tag==='INPUT' || tag==='TEXTAREA' || tag==='SELECT')return;
+    const next=current+(event.key==='PageDown'?1:-1);
+    if(next<0 || next>=maps.length)return;
+    event.preventDefault();
+    show(next,batchResults && !!scanSummary).catch(error);
+  });
   const shrine=maps.findIndex(m=>m.name==='b_loc100 · P307');
   if(shrine>=0 && await show(shrine)){
     focus(new V(22,12,-499.93),new V(-19,7,6));
