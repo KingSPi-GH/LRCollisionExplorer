@@ -55,7 +55,16 @@ beyond the first page. Click an arc to highlight it and inspect its number
 and coordinates in Jump Envelope without moving the camera. Clicking a list
 entry also moves the camera. **Clear** removes the highlight; **Show jumps
 on map** toggles the background arcs. After a batch search, switch maps to
-see each map's results. CSV exports all results.
+see each map's results. CSV exports all results that pass the current filter.
+
+**Hide jumps reachable on foot** removes jumps with a detected walking route
+from the arcs, list and CSV. Toggle it without rescanning; jump numbers stay
+the same. The search connects sampled floor and stair surfaces across the
+map, including overlaps within 0.26 units of elevation, and checks for walls
+along each connection. It uses the predicted exit for slides onto floors.
+Open edges and jumps without a known walking destination remain visible.
+This is a geometry estimate: narrow paths may be missed and progression
+gates or other game state can make a detected route unusable.
 
 The test samples a rounded footprint along `y = y0 + 4h t(1−t)` until first
 contact or return to launch height. The trial radius of 0.25 uses five paths

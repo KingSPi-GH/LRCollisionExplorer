@@ -137,6 +137,26 @@ with sync_playwright() as pw:
     print("P306", result)
     assert result["point"] == result["body"] == "Blocked" and result["id"] == 8770
     assert 0 < result["count"] < 1724 and not result["repeated"] and not result["uphill"]
+    page.select_option("#maps",label="b_loc100 · P001")
+    page.wait_for_function("document.querySelector('#stats').textContent.includes('P001')")
+    page.fill("#height","4.45")
+    page.click("#scan")
+    page.wait_for_function("document.querySelector('#status').textContent.includes('unverified')")
+    example = page.locator("#jump-17")
+    assert "-108.366" in example.inner_text() and "Walkable" in example.inner_text()
+    example.click()
+    assert "Walking route found" in page.locator("#report").inner_text()
+    page.check("#hideWalkable")
+    print("P001", page.locator("#status").inner_text())
+    assert example.count() == 0 and "Jump #17" not in page.locator("#report").inner_text()
+    with page.expect_download() as filtered:
+        page.click("#export")
+    with filtered.value.path().open(encoding="utf-8", newline="") as file:
+        visible = list(csv.DictReader(file))
+    assert visible and all(row["walkingRouteFound"] == "false" for row in visible)
+    assert len(visible) == int(page.locator("#arcHint").inner_text().split()[0])
+    page.uncheck("#hideWalkable")
+    assert example.count() == 1
     page.select_option("#maps",label="b_loc100 · P307")
     page.wait_for_function("document.querySelector('#stats').textContent.includes('P307')")
     assert not errors, errors

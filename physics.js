@@ -155,7 +155,8 @@ function slideExit(world,contact,heading,radius) {
       lowest=Math.min(lowest,support);
     }
     clearDistance=onWall?0:clearDistance+stride;
-    if(clearDistance>=clearance)return Number.isFinite(support)?'Walkable floor':'Open edge';
+    if(clearDistance>=clearance)return Number.isFinite(support)
+      ? {kind:'Walkable floor',point:next} : {kind:'Open edge'};
     previous=next;
   }
   return null;
@@ -204,9 +205,9 @@ export function trace(world,start,direction,{height,range,radius=.25}) {
       const descending=contact.center.clone().sub(start).dot(direction)>range/2;
       const slope=up<.87 || (wall(contact.face) && up<.985);
       const blocked=!descending || up<.08 || (slope ? downhill<=.001 : wall(contact.face) && downhill<-.001);
-      const slide=slope && !blocked ? validateSlide(world,contact,direction,radius) : undefined;
-      const kind=blocked || slide===null?'Blocked':slope?'Slope contact':'Surface contact';
-      return {start,direction,points,kind,contact,slide};
+      const exit=slope && !blocked ? validateSlide(world,contact,direction,radius) : undefined;
+      const kind=blocked || exit===null?'Blocked':slope?'Slope contact':'Surface contact';
+      return {start,direction,points,kind,contact,slide:exit?.kind,slideEnd:exit?.point};
     }
     points.push(p);
   }
@@ -315,5 +316,76 @@ export function scan(world,settings,center=null) {
   if(settings.advanced){
     for(const {p} of peaks(world,center))searchPeak(world,p,settings,found);
   }
+  if(found.length)classifyWalks(world,found,settings.radius??.25);
   return found;
+}
+
+// Build connected walking regions once per scan. Nodes sharing a floor
+// triangle can walk a straight line on it unless collision cuts across it.
+// Also project onto overlapping floors within one small step (e.g. a mound).
+function classifyWalks(world,runs,radius) {
+  const floors=world.faces.filter(f=>['f','i'].includes(f.layer) && Math.abs(f.normal.y)>=.65);
+  const groups=new Map(floors.map(f=>[f,[]]));
+  const nodes=new Map();
+  const root=node=>{
+    while(node.parent!==node){
+      node.parent=node.parent.parent;
+      node=node.parent;
+    }
+    return node;
+  };
+  const ray=new Ray(new V(),new V(0,-1,0)), hit=new V();
+  function add(p){
+    const key=p.toArray().map(v=>Math.round(v*1000)).join();
+    if(nodes.has(key))return nodes.get(key);
+    const node={p};
+    node.parent=node;
+    nodes.set(key,node);
+    ray.origin.copy(p).y+=.26;
+    world.nearby(p,p,faces=>{
+      for(const face of faces){
+        if(!groups.has(face) || face.minY>p.y+.26 || face.maxY<p.y-.26)continue;
+        const {a,b,c}=face.tri;
+        if(ray.intersectTriangle(a,b,c,false,hit) && hit.y>=p.y-.26)
+          groups.get(face).push({node,point:hit.clone()});
+      }
+    });
+    return node;
+  }
+  const endpoints=[];
+  for(const run of runs){
+    const end=run.slideEnd ?? (run.kind==='Surface contact' && groups.has(run.contact.face)
+      ? run.contact.point : null);
+    if(end)endpoints.push({run,from:add(run.start),to:add(end)});
+  }
+  if(!endpoints.length)return;
+  for(const {tri} of floors){
+    const {a,b,c}=tri;
+    add(tri.getMidpoint(new V()));
+    for(const [p,q] of [[a,b],[b,c],[c,a]]){
+      const count=Math.min(12,Math.ceil(p.distanceTo(q)/2));
+      for(let i=0;i<count;i++)add(p.clone().lerp(q,(i+.5)/count));
+    }
+  }
+  function clear(a,b){
+    const side=b.clone().sub(a).setY(0).normalize();
+    const offsets=radius?[0,radius,-radius]:[0];
+    for(const offset of offsets){
+      for(const height of [.27,.9,1.65]){
+        const shift=new V(-side.z*offset,height,side.x*offset);
+        if(world.segment(a.clone().add(shift),b.clone().add(shift),wall))return false;
+      }
+    }
+    return true;
+  }
+  for(const group of groups.values()){
+    for(let i=1;i<group.length;i++){
+      const a=group[i];
+      for(let j=0;j<i;j++){
+        const b=group[j],u=root(a.node),v=root(b.node);
+        if(u!==v && clear(a.point,b.point))u.parent=v;
+      }
+    }
+  }
+  for(const {run,from,to} of endpoints)run.walkable=root(from)===root(to);
 }

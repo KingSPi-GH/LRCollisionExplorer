@@ -52,6 +52,7 @@ new ResizeObserver(()=>{
 
 let maps=[],current,world,results=[],mode='',launch,aim,job=0;
 let selected=null, batchResults=false;
+let allResults=[], scanSummary='';
 const settings=()=>({
   height:+$('height').value,range:+$('range').value,radius:$('radius').valueAsNumber,
   advanced:$('advanced').checked
@@ -102,6 +103,8 @@ function cancel(){
 function clearResults(){
   cancel();
   batchResults=false;
+  allResults=[];
+  scanSummary='';
   results=[];
   drawResults();
   selected=null;
@@ -180,7 +183,7 @@ Launch  ${fmt(launch)}
 Aim     ${fmt(aim)}
 XZ ${distance.toFixed(2)}  ΔY ${(aim.y-launch.y).toFixed(2)}
 End     ${fmt(end)}
-${run.slide===null?'No clear slide exit.':run.slide?`Slide exit: ${run.slide}`:'Aim sets heading only.'}`;
+${run.slide===null?'No clear slide exit.':run.slide?`Slide exit: ${run.slide}`:'Aim sets heading only.'}${selected?.run.walkable?'\nWalking route found.':''}`;
   render();
 }
 const ray=new T.Raycaster();
@@ -297,6 +300,10 @@ async function selectResult(result,zoom){
 }
 
 function displayResults(){
+  results=$('hideWalkable').checked?allResults.filter(r=>!r.run.walkable):allResults;
+  if(selected && !results.includes(selected))reset();
+  const hidden=allResults.length-results.length;
+  $('status').textContent=`${results.length} unverified candidates · ${scanSummary}${hidden?` · ${hidden} walkable hidden`:''}`;
   drawResults();
   $('results').replaceChildren();
   $('export').disabled=!results.length;
@@ -307,7 +314,7 @@ function displayResults(){
       const btn=document.createElement('button');
       btn.id=`jump-${number}`;
       btn.setAttribute('aria-pressed',String(selected===result));
-      btn.textContent=`#${number} · ${maps[index].name} / ${run.kind} · ${fmt(run.start)}`;
+      btn.textContent=`#${number} · ${maps[index].name} / ${run.kind}${run.walkable?' · Walkable':''} · ${fmt(run.start)}`;
       btn.onclick=()=>selectResult(result,true).catch(error);
       $('results').append(btn);
     }
@@ -320,6 +327,7 @@ function displayResults(){
   }
   more();
 }
+$('hideWalkable').onchange=()=>{if(scanSummary)displayResults()};
 async function search(scope){
   if(!world || !valid())return $('status').textContent='Check height, range and radius.';
   reset();
@@ -330,7 +338,7 @@ async function search(scope){
   if(scope==='batch') $('batch').textContent='Stop scan';
   let failed=0;
   for(const [i,index] of indices.entries()){
-    $('status').textContent=`Scanning ${i+1}/${indices.length} · ${results.length} candidates`;
+    $('status').textContent=`Scanning ${i+1}/${indices.length} · ${allResults.length} candidates`;
     await new Promise(resolve=>setTimeout(resolve,10));
     if(token!==job)return;
     try{
@@ -341,24 +349,24 @@ async function search(scope){
         const path=new Float32Array(run.points.length*3);
         run.points.forEach((p,i)=>p.toArray(path,i*3));
         run.points=[run.points.at(-1)];
-        results.push({index,run,path,number:results.length+1});
+        allResults.push({index,run,path,number:allResults.length+1});
       }
     }catch(error){failed++;console.warn(maps[index],error)}
   }
   if(token!==job)return;
   $('batch').textContent='Scan all maps';
-  $('status').textContent=`${results.length} unverified candidates · ${failed} maps failed`;
+  scanSummary=`${failed} maps failed`;
   displayResults();
 }
 for(const id of ['near','scan','batch']) $(id).onclick=()=>{
   if(id==='batch' && $('batch').textContent==='Stop scan'){
-    cancel();displayResults();$('status').textContent=`Stopped · ${results.length} candidates`;
+    cancel();scanSummary='Stopped';displayResults();
   }else search(id);
 };
 $('export').onclick=()=>{
-  const rows=['map,status,height,range,radius,startX,startY,startZ,endX,endY,endZ,layer,triangle,slideExit'];
+  const rows=['map,status,height,range,radius,startX,startY,startZ,endX,endY,endZ,layer,triangle,slideExit,walkingRouteFound'];
   for(const {index,run} of results)rows.push([maps[index].name,run.kind,settings().height,settings().range,settings().radius,
-    ...run.start.toArray(),...run.points.at(-1).toArray(),run.contact?.face.layer,run.contact?.face.id,run.slide].join(','));
+    ...run.start.toArray(),...run.points.at(-1).toArray(),run.contact?.face.layer,run.contact?.face.id,run.slide,!!run.walkable].join(','));
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([rows.join('\r\n')],{type:'text/csv'}));
   a.download='lr-candidates.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
@@ -370,7 +378,7 @@ try{
   maps.forEach((map,i)=>{
     const option=new Option(map.name,i);option.title=map.folder;$('maps').add(option);
   });
-  $('maps').onchange=()=>show(+$('maps').value,batchResults && !$('export').disabled).catch(error);
+  $('maps').onchange=()=>show(+$('maps').value,batchResults && !!scanSummary).catch(error);
   const shrine=maps.findIndex(m=>m.name==='b_loc100 · P307');
   if(shrine>=0 && await show(shrine)){
     focus(new V(22,12,-499.93),new V(-19,7,6));
