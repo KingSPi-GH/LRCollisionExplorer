@@ -397,6 +397,7 @@ function closeSearch(){
   $('mapQuery').value='';
   $('mapHits').replaceChildren();
   searchHits=[];searchIndex=0;
+  $('mapQuery').blur();
 }
 function renderSearch(){
   const query=$('mapQuery').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -460,6 +461,7 @@ function closeJumpSearch(){
   $('jumpQuery').value='';
   $('jumpHits').replaceChildren();
   jumpHits=[];jumpIndex=0;
+  $('jumpQuery').blur();
 }
 function renderJumpSearch(){
   const query=$('jumpQuery').value.trim().replace(/^#/,'');
@@ -569,6 +571,12 @@ try{
       if(typingTarget(event.target))return;
       event.preventDefault();
       openJumpSearch();
+      return;
+    }
+    if(event.key==='c' || event.key==='C'){
+      if(typingTarget(event.target))return;
+      event.preventDefault();
+      reset();
       return;
     }
     if(event.key!=='PageUp' && event.key!=='PageDown')return;

@@ -240,5 +240,11 @@ with sync_playwright() as pw:
     page.wait_for_function("document.querySelector('#report').innerText.startsWith('Jump #129')")
     assert page.locator("#jumpSearch").is_hidden()
     assert "f #1162" in page.locator("#report").inner_text()
+    page.locator("canvas").click()
+    page.keyboard.press("c")
+    assert page.locator("#report").inner_text() == "Choose two surfaces to measure and test a heading."
+    page.locator("#height").focus()
+    page.keyboard.press("c")
+    assert page.locator("#report").inner_text() == "Choose two surfaces to measure and test a heading."
     assert not errors, errors
     browser.close()

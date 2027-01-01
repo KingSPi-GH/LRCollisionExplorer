@@ -59,7 +59,7 @@ for a faster search using only wall-based launch samples.
 All candidates on the active map appear as cyan arcs, including results
 beyond the first page. Click an arc to highlight it and inspect its number
 and coordinates in Jump Envelope without moving the camera. Clicking a list
-entry also moves the camera. **Clear** removes the highlight; **Show jumps
+entry also moves the camera. **Clear** or **C** removes the highlight; **Show jumps
 on map** toggles the background arcs. After a batch search, switch maps to
 see each map's results. CSV exports all results that pass the current filter.
 
