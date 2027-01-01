@@ -74,6 +74,8 @@ with sync_playwright() as pw:
         page.screenshot(path=sys.argv[1])
     page.get_by_role("button", name="Reload map").click()
     assert page.is_checked("#advanced")
+    assert page.is_checked("#hideWalkable")
+    page.uncheck("#hideWalkable")
     for selector in ["#near", "#scan"]:
         page.click(selector)
         page.wait_for_function("document.querySelector('#status').textContent.includes('unverified')")
@@ -142,13 +144,10 @@ with sync_playwright() as pw:
     page.fill("#height","4.45")
     page.click("#scan")
     page.wait_for_function("document.querySelector('#status').textContent.includes('unverified')")
-    example = page.locator("#jump-17")
-    assert "-108.366" in example.inner_text() and "Walkable" in example.inner_text()
-    example.click()
-    assert "Walking route found" in page.locator("#report").inner_text()
     page.check("#hideWalkable")
     print("P001", page.locator("#status").inner_text())
-    assert example.count() == 0 and "Jump #17" not in page.locator("#report").inner_text()
+    example = page.locator("#jump-17")
+    assert example.count() == 0
     hidden = int(page.locator("#status").inner_text().split(" · ")[-1].split()[0])
     assert hidden >= 13
     if page.locator("#export").is_enabled():
@@ -159,7 +158,9 @@ with sync_playwright() as pw:
         assert visible and all(row["walkingRouteFound"] == "false" for row in visible)
         assert len(visible) == int(page.locator("#arcHint").inner_text().split()[0])
     page.uncheck("#hideWalkable")
-    assert example.count() == 1
+    assert "-108.366" in example.inner_text() and "Walkable" in example.inner_text()
+    example.click()
+    assert "Walking route found" in page.locator("#report").inner_text()
     page.select_option("#maps",label="b_loc100 · P240 · Wildlands - Jagd Village")
     page.wait_for_function("document.querySelector('#stats').textContent.includes('P240')")
     page.click("#scan")

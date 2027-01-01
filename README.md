@@ -63,9 +63,9 @@ entry also moves the camera. **Clear** removes the highlight; **Show jumps
 on map** toggles the background arcs. After a batch search, switch maps to
 see each map's results. CSV exports all results that pass the current filter.
 
-**Hide jumps reachable on foot** removes jumps with a detected walking route
-from the arcs, list and CSV. Toggle it without rescanning; jump numbers stay
-the same. The search connects sampled floor and stair surfaces across the
+**Hide jumps reachable on foot** is on by default. It removes jumps with a
+detected walking route from the arcs, list and CSV. Toggle it without
+rescanning; jump numbers stay the same. The search connects sampled floor and stair surfaces across the
 map, including overlaps within 0.26 units of elevation, and checks for walls
 along each connection. A wall beside the path does not split a walkable
 surface; the route is blocked only when the centre line hits a wall or both
